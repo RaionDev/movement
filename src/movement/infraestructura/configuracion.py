@@ -1,0 +1,63 @@
+"""Carga de la configuracion desde YAML con valores por defecto seguros."""
+from __future__ import annotations
+
+from dataclasses import fields, is_dataclass
+from pathlib import Path
+from typing import Any, Mapping, TypeVar
+
+import yaml
+
+from ..aplicacion.dto import (
+    ConfiguracionApp,
+    ConfiguracionCalibracion,
+    ConfiguracionCamara,
+    ConfiguracionEstabilidad,
+    ConfiguracionModelo,
+    ConfiguracionTeclado,
+)
+from ..aplicacion.puertos import RepositorioConfiguracion
+from ..dominio.valores import ConfiguracionConsenso, UmbralesGesto
+
+T = TypeVar("T")
+
+
+def _construir(tipo: type[T], datos: Mapping[str, Any] | None) -> T:
+    """Crea una dataclass ignorando claves desconocidas del archivo."""
+    if not datos:
+        return tipo()  # type: ignore[call-arg]
+    if not is_dataclass(tipo):
+        raise TypeError(f"{tipo!r} no es una dataclass")
+    validos = {campo.name for campo in fields(tipo)}
+    desconocidas = set(datos) - validos
+    if desconocidas:
+        raise ValueError(
+            f"Claves no reconocidas para {tipo.__name__}: {', '.join(sorted(desconocidas))}"
+        )
+    return tipo(**{clave: valor for clave, valor in datos.items()})  # type: ignore[call-arg]
+
+
+class ConfiguracionYaml(RepositorioConfiguracion):
+    """Lee `config/config.yaml`; si no existe, usa los valores por defecto."""
+
+    def __init__(self, ruta: str | Path | None = None) -> None:
+        self._ruta = Path(ruta) if ruta else None
+
+    def cargar(self) -> ConfiguracionApp:
+        datos: dict[str, Any] = {}
+        if self._ruta is not None:
+            if not self._ruta.exists():
+                raise FileNotFoundError(f"No existe el archivo de configuracion: {self._ruta}")
+            datos = yaml.safe_load(self._ruta.read_text(encoding="utf-8")) or {}
+
+        return ConfiguracionApp(
+            camara=_construir(ConfiguracionCamara, datos.get("camara")),
+            modelo=_construir(ConfiguracionModelo, datos.get("modelo")),
+            teclado=_construir(ConfiguracionTeclado, datos.get("teclado")),
+            umbrales=_construir(UmbralesGesto, datos.get("umbrales")),
+            consenso=_construir(ConfiguracionConsenso, datos.get("consenso")),
+            estabilidad=_construir(ConfiguracionEstabilidad, datos.get("estabilidad")),
+            calibracion=_construir(ConfiguracionCalibracion, datos.get("calibracion")),
+            modo_lateral=str(datos.get("modo_lateral", "carriles")),
+            mostrar_ventana=bool(datos.get("mostrar_ventana", True)),
+            ventana_siempre_encima=bool(datos.get("ventana_siempre_encima", True)),
+        )

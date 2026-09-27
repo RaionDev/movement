@@ -1,0 +1,65 @@
+# Configuracion de Movement. Todos los bloques son opcionales:
+# lo que falte toma el valor por defecto definido en src/movement/aplicacion/dto.py.
+
+camara:
+  indice: 0          # 0 = camara predeterminada
+  ancho: 960         # menos resolucion = menos latencia
+  alto: 540
+  fps: 30
+  espejo: true       # la imagen se voltea para que te veas como en un espejo
+  lectura_en_hilo: true  # descarta los fotogramas atrasados; no lo desactives al jugar
+
+modelo:
+  pesos: yolo11n-pose.pt   # 'n' es el mas rapido; usa yolo11s-pose.pt si tienes GPU
+  dispositivo: cpu         # cpu | cuda | cuda:0
+  confianza_minima: 0.5
+  iou: 0.5
+  max_personas: 3
+  rastreador: bytetrack.yaml
+  tamano_entrada: 512      # 640 detecta mejor de lejos; 416 va mas rapido
+  verbose: false
+
+teclado:
+  activo: true
+  modo: pulso          # pulso | sostenido
+  duracion_pulso: 0.05
+  retraso_inicio: 5.0   # segundos para enfocar el juego antes de teclear
+  teclas:
+    izquierda: left
+    derecha: right
+    saltar: up
+    agacharse: down
+
+# Umbrales normalizados por la altura del torso: no dependen de la distancia
+# a la camara. Sube los valores si el sistema reacciona de mas.
+umbrales:
+  lateral: 0.22       # inclina el torso o da un paso al lado
+  salto: 0.18         # cuanto suben los hombros respecto a tu postura neutra
+  agacharse: 0.22     # cuanto bajan los hombros respecto a tu postura neutra
+  histeresis: 0.6     # cuanto hay que volver al centro para soltar la accion
+  zona_reposo: 0.3    # por debajo de esto la postura se toma como neutra
+  confianza_minima: 0.4
+
+consenso:
+  max_personas: 3
+  umbral_mayoria: 0.5
+
+estabilidad:
+  fotogramas_confirmacion: 1     # sube a 2 si hay falsos positivos (pierde saltos rapidos)
+  enfriamiento_segundos: 0.35    # entre repeticiones del MISMO gesto vertical
+  enfriamiento_entre_acciones: 0.2  # entre gestos verticales distintos: evita el rebote al caer
+  retardo_agacharse: 0.25        # hay que mantenerse abajo: filtra el impulso previo al salto
+  enfriamiento_lateral: 0.15     # entre cambios de carril; no afecta al salto
+
+# Postura de referencia contra la que se mide todo.
+calibracion:
+  modo: fija            # fija | adaptativa
+  muestras_arranque: 12 # fotogramas que se promedian al empezar (quedate quieto)
+  factor_adaptacion: 0.04   # solo en modo adaptativa
+
+# 'carriles': el personaje se mantiene en el mismo carril que tu (Subway Surfers).
+# 'gestos': cada movimiento lateral envia una pulsacion suelta.
+modo_lateral: carriles
+
+mostrar_ventana: true
+ventana_siempre_encima: true   # la vista previa se queda sobre el juego

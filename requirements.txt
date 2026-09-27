@@ -1,0 +1,18 @@
+# Dependencias de ejecucion. Requieren Python 3.10 o superior: en 3.9 o menor
+# pip solo encuentra versiones muy antiguas de numpy y torch y la instalacion
+# falla con un error confuso. Verifica con `python -V` antes de instalar.
+#
+# Instalalas dentro de tu entorno virtual:
+#   py -3.10 -m venv .venv
+#   .venv\Scripts\activate
+#   python -m pip install --upgrade pip
+#   pip install -r requirements.txt
+#
+# Nota GPU (opcional): para usar CUDA instala primero PyTorch desde
+#   https://pytorch.org/get-started/locally/  y luego este archivo.
+
+ultralytics>=8.3.0,<9.0.0    # YOLO-pose + rastreo ByteTrack
+opencv-python>=4.10.0        # captura de camara y ventana de depuracion
+numpy>=1.26,<3.0             # operaciones sobre los puntos clave
+PyYAML>=6.0                  # lectura de config/config.yaml
+pydirectinput>=1.0.4         # envia teclas que los juegos DirectX si reconocen
