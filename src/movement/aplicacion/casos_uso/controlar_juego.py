@@ -5,8 +5,9 @@ import time
 from collections import deque
 
 from ...dominio.puertos import ControladorEntrada, DetectorPose, FuenteVideo
+from ...dominio.servicios.gestos_especiales import GestosEspeciales, ResultadoGestoEspecial
 from ...dominio.valores import Accion
-from ..dto import EstadoSesion
+from ..dto import EstadoSesion, ResultadoFotograma
 from ..puertos import Presentador
 from .procesar_fotograma import ProcesarFotograma
 
@@ -27,6 +28,7 @@ class ControlarJuego:
         presentador: Presentador | None = None,
         teclado_activo: bool = True,
         retraso_activacion: float = 0.0,
+        gestos_especiales: GestosEspeciales | None = None,
     ) -> None:
         self._fuente = fuente
         self._detector = detector
@@ -36,6 +38,8 @@ class ControlarJuego:
         self._teclado_activo = teclado_activo
         self._retraso = max(retraso_activacion, 0.0)
         self._tiempos: deque[float] = deque(maxlen=30)
+        self._gestos_especiales = gestos_especiales
+        self._atajo_activo = False
 
     def asignar_presentador(self, presentador: Presentador) -> None:
         """Permite enlazar un presentador que necesita callbacks de esta sesion."""
@@ -55,6 +59,8 @@ class ControlarJuego:
     def recalibrar(self) -> None:
         self._procesador.reiniciar()
         self._controlador.soltar_todo()
+        if self._gestos_especiales is not None:
+            self._gestos_especiales.reiniciar()
 
     def ejecutar(self) -> None:
         indice = 0
@@ -65,7 +71,24 @@ class ControlarJuego:
                 marca = ahora - inicio
 
                 fotograma = self._detector.analizar(imagen, indice, marca)
-                resultado = self._procesador.ejecutar(fotograma)
+                especial = (
+                    self._gestos_especiales.procesar(fotograma.personas, marca)
+                    if self._gestos_especiales is not None else ResultadoGestoEspecial()
+                )
+                if especial.recalibrar:
+                    self.recalibrar()
+                if especial.bloquear:
+                    # No calibrar con los brazos levantados ni interpretar el
+                    # movimiento del torso durante un atajo como otra flecha.
+                    if not self._atajo_activo:
+                        self._controlador.soltar_todo()
+                    resultado = ResultadoFotograma(
+                        acciones=[Accion.ESPACIO] if especial.espacio else [],
+                        carril_personaje=self._procesador.control_lateral.carril_actual,
+                    )
+                else:
+                    resultado = self._procesador.ejecutar(fotograma)
+                self._atajo_activo = especial.bloquear
                 ms_proceso = (time.perf_counter() - ahora) * 1000.0
 
                 restante = max(self._retraso - marca, 0.0)
@@ -85,6 +108,7 @@ class ControlarJuego:
                     teclado_activo=self._teclado_activo,
                     carril_personaje=resultado.carril_personaje,
                     segundos_para_activar=restante,
+                    aviso_gesto=especial.aviso,
                 )
 
                 if self._presentador is not None and not self._presentador.mostrar(imagen, estado):

@@ -42,9 +42,11 @@ python herramientas/probar_camara.py --solo-camara
 python jugar.py
 ```
 
-Ponte frente a la camara en postura relajada y **quedate quieto** un segundo:
-los primeros fotogramas fijan tu postura de referencia, y todo se mide contra
-ella. La ventana avisa con "CALIBRANDO" mientras lo hace. Si cambias de sitio o
+Ponte frente a la camara en postura relajada y **quedate quieto** hasta completar
+la calibracion: se necesitan 12 lecturas consecutivas estables y fiables.
+La ventana muestra "CALIBRANDO" y el porcentaje de progreso. Si te mueves,
+el progreso vuelve al inicio para no mezclar posturas distintas. Todo se mide
+contra esa referencia. Si cambias de sitio o
 de silla, pulsa `F9` para volver a capturarla.
 
 Despues:
@@ -54,6 +56,34 @@ Despues:
 | Inclinar el torso a un lado, o dar un paso lateral | cambiar de carril | flechas laterales |
 | Saltar o estirarte hacia arriba         | saltar    | flecha arriba |
 | Agacharte (flexionar rodillas, encorvarte)     | agacharse | flecha abajo |
+| Juntar las manos frente al pecho durante 0.25 s | accion especial | espacio |
+| Mantener ambas manos sobre la cabeza durante 1.2 s | recalibrar | sin tecla |
+
+### Recalibrar sin acercarte al teclado
+
+1. Colocate donde quieres jugar, con el personaje en el carril central.
+2. Levanta **las dos manos por encima de la cabeza** y mantenlas 1.2 segundos.
+   La ventana muestra el progreso de `RECALIBRAR`.
+3. Cuando aparezca **Baja los brazos**, bajalos y separa las manos. Quedate en
+   tu postura normal: espera un segundo y despues captura la referencia estable.
+
+El gesto funciona aunque la referencia anterior ya no coincida con tu posicion.
+Mientras haces el atajo se suspenden las flechas; no pausa el juego.
+Igual que `F9`, da por centrado al personaje.
+
+### Pulsar espacio con las manos
+
+Junta las manos **frente al pecho, por debajo de los hombros**, durante 0.25 s.
+No hace falta dar una palmada: mantenlas cerca y visibles para la camara.
+Se envia una sola pulsacion. Para repetir, separa y baja las manos durante
+0.3 segundos antes de volver a juntarlas. Espacio tambien funciona antes de
+terminar la calibracion, pero respeta `F10`, `--sin-teclado` y la cuenta atras.
+
+Ambos gestos necesitan ver los hombros y las dos munecas. En grupo, se elige
+como operador a la persona con la caja de deteccion mas grande y se mantiene
+su identidad durante el gesto; estos atajos no se deciden por votacion.
+Los tiempos y la confianza se ajustan en `gestos_especiales` del YAML.
+Pon `gestos_especiales.activo: false` para desactivarlos.
 
 Durante la ejecucion los atajos son **globales**, asi que funcionan aunque el
 foco lo tenga el juego: `F8` salir, `F9` recalibrar, `F10` activar o desactivar
@@ -190,6 +220,24 @@ Ve en orden; cada paso descarta una causa de fallo:
   YAML (por ejemplo `a`, `d`, `w`, `s`).
 - **Salir rapido.** `q` en la ventana, o `Ctrl+C` en la consola: al terminar se
   sueltan todas las teclas.
+
+### Ajustar la calibracion
+
+En `config/config.yaml`, `calibracion.tolerancia_movimiento: 0.08` permite una
+variacion de hasta el 8% de la escala corporal respecto al inicio de la captura
+de referencia. Si el porcentaje se reinicia aun estando quieto, comprueba la
+luz y que los hombros se vean bien; puedes subirlo a 0.10 para tolerar mas ruido.
+Bajarlo exige mayor estabilidad. `muestras_arranque` controla cuantas lecturas
+se necesitan; su duracion depende de los FPS de analisis.
+
+La calibracion captura tu postura neutra; la sensibilidad de los gestos se
+ajusta por separado en `umbrales.lateral`, `salto` y `agacharse`, usando las
+barras de `herramientas/probar_camara.py`. Haz cada gesto desde reposo y ajusta
+un umbral a la vez. `F9` vuelve a capturar la postura.
+
+Los pulsos de teclado ahora se liberan mediante un temporizador independiente:
+una inferencia lenta ya no prolonga la tecla hasta el siguiente fotograma.
+El tiempo exacto depende de la planificacion de hilos de Windows.
 
 ## Carriles
 

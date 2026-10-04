@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum, IntEnum
+from math import isfinite
 
 
 class ZonaLateral(IntEnum):
@@ -34,6 +35,7 @@ class Accion(str, Enum):
     DERECHA = "derecha"
     SALTAR = "saltar"
     AGACHARSE = "agacharse"
+    ESPACIO = "espacio"
 
     @property
     def es_direccional(self) -> bool:
@@ -139,3 +141,24 @@ class ConfiguracionConsenso:
     def __post_init__(self) -> None:
         if not 1 <= self.max_personas <= 8:
             raise ValueError("max_personas debe estar entre 1 y 8")
+
+
+@dataclass(frozen=True)
+class ConfiguracionGestosEspeciales:
+    activo: bool = True
+    segundos_recalibrar: float = 1.2
+    segundos_espacio: float = 0.25
+    segundos_preparacion: float = 1.0
+    segundos_rearmar: float = 0.3
+    confianza_minima: float = 0.5
+
+    def __post_init__(self) -> None:
+        for nombre in (
+            "segundos_recalibrar", "segundos_espacio",
+            "segundos_preparacion", "segundos_rearmar",
+        ):
+            valor = getattr(self, nombre)
+            if not isfinite(valor) or valor <= 0:
+                raise ValueError(f"{nombre} debe ser positivo y finito")
+        if not 0 < self.confianza_minima <= 1:
+            raise ValueError("confianza_minima debe estar en (0, 1]")

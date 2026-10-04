@@ -28,6 +28,8 @@ class LecturaPersona:
     calibrada: bool = True
     """False mientras se esta fijando la postura de referencia del jugador."""
 
+    progreso_calibracion: float = 1.0
+
     @property
     def accion(self) -> Accion:
         """Vista combinada de ambos canales, para mostrar y depurar."""

@@ -19,6 +19,7 @@ class ConsolaSimple(Presentador):
             sys.stdout.write(
                 f"\rpersonas={estado.personas} fps={estado.fps:4.1f} "
                 f"accion={estado.accion_emitida.value:<10} {estado.consenso.explicacion:<48}"
+                f" {estado.aviso_gesto:<52}"
             )
             sys.stdout.flush()
         return True

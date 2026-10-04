@@ -137,6 +137,7 @@ class ProcesarFotograma:
                     zona,
                     gesto,
                     calibrada=self._calibrador.calibrado(identificador),
+                    progreso_calibracion=self._calibrador.progreso(identificador),
                 )
             )
         return lecturas

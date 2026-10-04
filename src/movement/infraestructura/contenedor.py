@@ -6,7 +6,6 @@ from ..aplicacion.casos_uso.procesar_fotograma import ProcesarFotograma
 from ..aplicacion.dto import ConfiguracionApp
 from ..aplicacion.puertos import Presentador
 from ..dominio.puertos import ControladorEntrada, DetectorPose, FuenteVideo
-from ..dominio.valores import Accion
 from ..dominio.servicios.calibracion import CalibradorPersonas
 from ..dominio.servicios.carriles import (
     ControlLateral,
@@ -15,7 +14,9 @@ from ..dominio.servicios.carriles import (
 )
 from ..dominio.servicios.consenso import SelectorEstrategia
 from ..dominio.servicios.estabilizador import EstabilizadorAcciones
+from ..dominio.servicios.gestos_especiales import GestosEspeciales
 from ..dominio.servicios.interprete import InterpreteGestos
+from ..dominio.valores import Accion
 from ..presentacion.compuesto import PresentadorMultiple, RegistroDisparos
 from ..presentacion.consola import ConsolaSimple
 from ..presentacion.ventana_diagnostico import VentanaDiagnostico
@@ -50,6 +51,7 @@ class Contenedor:
             adaptativa=cfg.calibracion.modo == "adaptativa",
             factor_adaptacion=cfg.calibracion.factor_adaptacion,
             muestras_arranque=cfg.calibracion.muestras_arranque,
+            tolerancia_movimiento=cfg.calibracion.tolerancia_movimiento,
         )
         selector = SelectorEstrategia(interprete, cfg.consenso)
         vertical = EstabilizadorAcciones(
@@ -111,6 +113,7 @@ class Contenedor:
             procesador=self.construir_procesador(),
             controlador=self.construir_controlador(),
             presentador=None,
+            gestos_especiales=GestosEspeciales(self._configuracion.gestos_especiales),
             teclado_activo=self._configuracion.teclado.activo,
             retraso_activacion=(
                 self._configuracion.teclado.retraso_inicio
