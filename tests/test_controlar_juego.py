@@ -69,7 +69,9 @@ def _procesador() -> ProcesarFotograma:
     )
 
 
-def _sesion(retraso: float, fotogramas: int = 4) -> tuple[ControlarJuego, TecladoSimulado, _FuenteFalsa]:
+def _sesion(
+    retraso: float, fotogramas: int = 4, retraso_recalibracion: float = 0.0
+) -> tuple[ControlarJuego, TecladoSimulado, _FuenteFalsa]:
     fuente, teclado = _FuenteFalsa(fotogramas), TecladoSimulado()
     caso = ControlarJuego(
         fuente=fuente,
@@ -77,6 +79,7 @@ def _sesion(retraso: float, fotogramas: int = 4) -> tuple[ControlarJuego, Teclad
         procesador=_procesador(),
         controlador=teclado,
         retraso_activacion=retraso,
+        retraso_recalibracion=retraso_recalibracion,
     )
     return caso, teclado, fuente
 
@@ -113,3 +116,18 @@ def test_dos_pasos_seguidos_llegan_como_dos_pulsaciones() -> None:
     for _ in range(2):
         teclado.aplicar(Accion.DERECHA)
     assert teclado.historial == [Accion.DERECHA, Accion.DERECHA]
+
+
+def test_tras_recalibrar_hay_margen_sin_teclas() -> None:
+    """F9 da tiempo a colocarse: hasta que pasa, no se envia nada."""
+    caso, teclado, _ = _sesion(retraso=0.0, retraso_recalibracion=60.0)
+    caso.recalibrar()
+    caso.ejecutar()
+    assert teclado.historial == []
+
+
+def test_sin_margen_de_recalibracion_se_sigue_teclando() -> None:
+    caso, teclado, _ = _sesion(retraso=0.0, retraso_recalibracion=0.0)
+    caso.recalibrar()
+    caso.ejecutar()
+    assert Accion.DERECHA in teclado.historial

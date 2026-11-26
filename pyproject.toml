@@ -15,6 +15,9 @@ movement = "movement.presentacion.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"movement.presentacion" = ["recursos/*.png", "recursos/*.txt", "recursos/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]

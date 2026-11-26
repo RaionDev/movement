@@ -8,6 +8,22 @@ from ..dominio.puertos import DetectorPose, Imagen
 _TOTAL_PUNTOS = len(PuntoClave)
 
 
+def _dejar_un_nucleo_libre() -> None:
+    """En CPU el modelo usa todos los núcleos y deja sin ninguno a la ventana.
+
+    El juego dibuja en el hilo principal: con todos los núcleos ocupados por la
+    inferencia, la ventana se atascaba a ratos aunque el análisis fuera fluido.
+    Un núcleo menos apenas se nota en los fps del modelo.
+    """
+    import os
+
+    import torch
+
+    nucleos = os.cpu_count() or 2
+    if nucleos > 2:
+        torch.set_num_threads(nucleos - 1)
+
+
 class DetectorYoloPose(DetectorPose):
     """Detecta poses COCO-17 y mantiene la identidad de cada persona.
 
@@ -22,6 +38,8 @@ class DetectorYoloPose(DetectorPose):
         self._modelo = YOLO(configuracion.pesos)
         if configuracion.dispositivo:
             self._modelo.to(configuracion.dispositivo)
+        if not str(configuracion.dispositivo or "cpu").startswith("cuda"):
+            _dejar_un_nucleo_libre()
 
     def analizar(self, imagen: Imagen, indice: int, marca_tiempo: float) -> FotogramaAnalizado:
         cfg = self._configuracion
@@ -92,10 +110,16 @@ class DetectorYoloPose(DetectorPose):
 
     @staticmethod
     def _ids(cajas, cantidad: int) -> list[int]:
-        """Identificadores del rastreador; si no hay, se usa el orden del detector."""
+        """Identificadores del rastreador; si no hay, numeros negativos por orden.
+
+        ByteTrack tarda un fotograma en confirmar cada pista y entretanto no da
+        identificador. Numerar por orden del detector con 0, 1, 2... chocaba con
+        los identificadores reales (que empiezan en 1) y mezclaba la calibracion
+        de dos personas; los negativos dejan claro que son anonimos.
+        """
         if cajas is not None and getattr(cajas, "id", None) is not None:
             return [int(valor) for valor in cajas.id.cpu().numpy()]
-        return list(range(cantidad))
+        return [-(posicion + 1) for posicion in range(cantidad)]
 
     def cerrar(self) -> None:
         self._modelo = None

@@ -27,6 +27,7 @@ class ProcesarFotograma:
         estabilizador_lateral: EstabilizadorAcciones,
         control_lateral: ControlLateral,
         max_personas: int = 3,
+        recuperacion_gesto: float = 0.0,
     ) -> None:
         self._calibrador = calibrador
         self._interprete = interprete
@@ -38,6 +39,8 @@ class ProcesarFotograma:
         self._estabilizador_lateral = estabilizador_lateral
         self._lateral = control_lateral
         self._max_personas = max_personas
+        self._recuperacion = max(recuperacion_gesto, 0.0)
+        self._fin_gesto: float | None = None
         self._zonas_previas: dict[int, ZonaLateral] = {}
         self._gestos_previos: dict[int, Accion] = {}
         self._zona_previa_global = ZonaLateral.CENTRO
@@ -55,6 +58,7 @@ class ProcesarFotograma:
         self._lateral.reiniciar()
         self._zonas_previas.clear()
         self._gestos_previos.clear()
+        self._fin_gesto = None
         self._zona_previa_global = ZonaLateral.CENTRO
         self._gesto_previo_global = Accion.NINGUNA
 
@@ -81,6 +85,7 @@ class ProcesarFotograma:
             consenso=consenso,
             acciones=acciones,
             carril_personaje=self._lateral.carril_actual,
+            gesto_vigente=gesto,
         )
 
     def _paso_lateral(
@@ -93,9 +98,23 @@ class ProcesarFotograma:
         El paso no se pierde: sigue pendiente mientras el carril no coincida con
         la zona del jugador, asi que entra en cuanto termina el gesto.
         """
-        if gesto_activo is not Accion.NINGUNA:
+        # Se mira tambien el gesto crudo del consenso, no solo el estabilizado:
+        # agacharse tarda `retardo_agacharse` en confirmarse, y durante esa
+        # flexion la lectura lateral ya esta degradada. Congelando solo con el
+        # gesto confirmado, el paso de vuelta al centro salia antes de que el
+        # agacharse llegara siquiera a emitirse.
+        if gesto_activo is not Accion.NINGUNA or consenso.gesto is not Accion.NINGUNA:
+            self._fin_gesto = marca
             self._estabilizador_lateral.procesar(Accion.NINGUNA, marca)
             return Accion.NINGUNA
+
+        # Incorporarse no es instantaneo: durante un momento el torso sigue a
+        # medio camino y la zona leida no es la real.
+        if self._fin_gesto is not None:
+            if marca - self._fin_gesto < self._recuperacion:
+                self._estabilizador_lateral.procesar(Accion.NINGUNA, marca)
+                return Accion.NINGUNA
+            self._fin_gesto = None
 
         pendiente = self._lateral.accion_pendiente(consenso.zona)
         emitida, disparo = self._estabilizador_lateral.procesar(pendiente, marca)
@@ -122,11 +141,19 @@ class ProcesarFotograma:
         for persona in personas:
             identificador = persona.id_seguimiento
             senal = self._calibrador.senal(identificador, persona.pose)
-            zona = self._interprete.interpretar_zona(
-                senal, self._zonas_previas.get(identificador, ZonaLateral.CENTRO)
-            )
+            zona_previa = self._zonas_previas.get(identificador, ZonaLateral.CENTRO)
             gesto = self._interprete.interpretar_vertical(
                 senal, self._gestos_previos.get(identificador, Accion.NINGUNA)
+            )
+            # Agachado o saltando la senal lateral se derrumba (el torso se
+            # endereza y las caderas pueden salir del encuadre), asi que la
+            # zona se congela en vez de recalcularse: sin esto el jugador
+            # perdia su carril a mitad del gesto y el personaje volvia al
+            # centro solo, que es justo lo que no debe pasar.
+            zona = (
+                zona_previa
+                if gesto is not Accion.NINGUNA
+                else self._interprete.interpretar_zona(senal, zona_previa)
             )
             self._zonas_previas[identificador] = zona
             self._gestos_previos[identificador] = gesto

@@ -10,12 +10,21 @@ from movement.dominio.servicios.carriles import SeguidorCarriles
 from movement.dominio.servicios.consenso import SelectorEstrategia
 from movement.dominio.servicios.estabilizador import EstabilizadorAcciones
 from movement.dominio.servicios.interprete import InterpreteGestos
-from movement.dominio.valores import Accion, ConfiguracionConsenso, UmbralesGesto
+from movement.dominio.valores import (
+    Accion,
+    ConfiguracionConsenso,
+    UmbralesGesto,
+    ZonaLateral,
+)
 
 UMBRALES = UmbralesGesto(lateral=0.3, salto=0.2, agacharse=0.25)
 
 
-def _procesador(max_personas: int = 3) -> ProcesarFotograma:
+def _procesador(
+    max_personas: int = 3,
+    retardo_agacharse: float = 0.0,
+    recuperacion_gesto: float = 0.0,
+) -> ProcesarFotograma:
     interprete = InterpreteGestos(UMBRALES)
     return ProcesarFotograma(
         calibrador=CalibradorPersonas(UMBRALES, muestras_arranque=1),
@@ -25,6 +34,7 @@ def _procesador(max_personas: int = 3) -> ProcesarFotograma:
             fotogramas_confirmacion=1,
             enfriamiento_segundos=0.0,
             enfriamiento_entre_acciones=0.0,
+            retardos={Accion.AGACHARSE: retardo_agacharse},
         ),
         estabilizador_lateral=EstabilizadorAcciones(
             fotogramas_confirmacion=1,
@@ -33,6 +43,7 @@ def _procesador(max_personas: int = 3) -> ProcesarFotograma:
         ),
         control_lateral=SeguidorCarriles(),
         max_personas=max_personas,
+        recuperacion_gesto=recuperacion_gesto,
     )
 
 
@@ -198,3 +209,67 @@ def test_al_llegar_al_carril_deja_de_pulsar() -> None:
 
     for indice, marca in enumerate((0.5, 0.8, 1.2), start=2):
         assert procesador.ejecutar(_fotograma(indice, marca, {1: 390.0})).acciones == []
+
+
+def _persona_inclinada(
+    indice: int, marca: float, inclinacion: float, centro_y: float = 240.0
+) -> FotogramaAnalizado:
+    """Un jugador que se aparta inclinando el torso, como se juega de verdad."""
+    pose = construir_pose(inclinacion=inclinacion, centro_y=centro_y)
+    persona = PersonaDetectada(id_seguimiento=1, pose=pose, confianza=0.9, caja=(0, 0, 10, 10))
+    return FotogramaAnalizado(indice=indice, marca_tiempo=marca, personas=[persona])
+
+
+def test_agacharse_en_un_lado_no_devuelve_el_personaje_al_centro() -> None:
+    """Al flexionarse el torso se endereza y la lectura lateral se derrumba.
+
+    Antes eso se leia como "ha vuelto al centro" y el personaje daba un paso de
+    vuelta, justo cuando hacia falta seguir en el carril y agacharse.
+    """
+    procesador = _procesador(retardo_agacharse=0.25, recuperacion_gesto=0.25)
+    procesador.ejecutar(_persona_inclinada(0, 0.0, inclinacion=0.0))  # calibracion
+    assert procesador.ejecutar(_persona_inclinada(1, 0.1, -0.6)).acciones == [Accion.IZQUIERDA]
+
+    marca = 0.2
+    emitidas: list[Accion] = []
+    for indice in range(2, 8):  # se agacha: el torso se endereza al flexionarse
+        emitidas += procesador.ejecutar(_persona_inclinada(indice, marca, 0.0, 270.0)).acciones
+        marca += 0.1
+
+    assert Accion.DERECHA not in emitidas
+    assert Accion.AGACHARSE in emitidas
+    assert procesador.control_lateral.carril_actual is ZonaLateral.IZQUIERDA
+
+
+def test_al_incorporarse_tampoco_se_pierde_el_carril() -> None:
+    """La recuperacion cubre el trecho en que el torso vuelve a su sitio."""
+    procesador = _procesador(retardo_agacharse=0.25, recuperacion_gesto=0.25)
+    procesador.ejecutar(_persona_inclinada(0, 0.0, inclinacion=0.0))
+    procesador.ejecutar(_persona_inclinada(1, 0.1, -0.6))
+
+    marca = 0.2
+    for indice in range(2, 8):
+        procesador.ejecutar(_persona_inclinada(indice, marca, 0.0, 270.0))
+        marca += 0.1
+
+    # Se incorpora, pero el torso todavia no ha recuperado la inclinacion.
+    emitidas: list[Accion] = []
+    for indice in range(8, 10):
+        emitidas += procesador.ejecutar(_persona_inclinada(indice, marca, 0.0)).acciones
+        marca += 0.1
+
+    assert emitidas == []
+    assert procesador.control_lateral.carril_actual is ZonaLateral.IZQUIERDA
+
+
+def test_el_lateral_vuelve_a_funcionar_pasada_la_recuperacion() -> None:
+    """Congelar el lateral durante el gesto no puede dejarlo mudo despues."""
+    procesador = _procesador(retardo_agacharse=0.25, recuperacion_gesto=0.25)
+    procesador.ejecutar(_persona_inclinada(0, 0.0, inclinacion=0.0))
+    procesador.ejecutar(_persona_inclinada(2, 0.2, 0.0, 270.0))  # se agacha
+    procesador.ejecutar(_persona_inclinada(3, 0.5, 0.0, 270.0))
+
+    procesador.ejecutar(_persona_inclinada(4, 0.9, 0.0))  # de pie, pasada la recuperacion
+    resultado = procesador.ejecutar(_persona_inclinada(5, 1.2, 0.6))
+
+    assert resultado.acciones == [Accion.DERECHA]

@@ -10,6 +10,8 @@ from movement.aplicacion.puertos import Presentador
 from movement.dominio.entidades import FotogramaAnalizado
 from movement.dominio.servicios.consenso import ResultadoConsenso
 from movement.dominio.valores import Accion, ZonaLateral
+from movement.presentacion import windows_api
+from movement.presentacion.atajos import AtajosGlobales
 from movement.presentacion.compuesto import PresentadorMultiple, RegistroDisparos
 
 
@@ -66,3 +68,26 @@ def test_si_uno_pide_salir_el_multiple_termina() -> None:
     assert multiple.mostrar(None, _estado(disparo=False)) is False
     # Los demas igual reciben el estado: nadie se queda sin actualizar.
     assert sigue.llamadas == 1
+
+
+def test_los_atajos_funcionan_sin_ventana(monkeypatch) -> None:
+    """Con --rapido no hay ventana: F9 tiene que seguir recalibrando."""
+    pulsadas = {windows_api.VK_F9}
+    monkeypatch.setattr(
+        "movement.presentacion.atajos.tecla_pulsada", lambda codigo: codigo in pulsadas
+    )
+    llamadas = []
+    atajos = AtajosGlobales(
+        al_recalibrar=lambda: llamadas.append("recalibrar"), anunciar=lambda _: None
+    )
+
+    assert atajos.mostrar(None, _estado(disparo=False)) is True
+    assert llamadas == ["recalibrar"]
+
+
+def test_f8_pide_salir(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "movement.presentacion.atajos.tecla_pulsada",
+        lambda codigo: codigo == windows_api.VK_F8,
+    )
+    assert AtajosGlobales(anunciar=lambda _: None).mostrar(None, _estado(disparo=False)) is False

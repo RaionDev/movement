@@ -14,5 +14,6 @@
 ultralytics>=8.3.0,<9.0.0    # YOLO-pose + rastreo ByteTrack
 opencv-python>=4.10.0        # captura de camara y ventana de depuracion
 numpy>=1.26,<3.0             # operaciones sobre los puntos clave
+pillow>=10.0                 # paisaje pre-renderizado y miniatura de la camara en carrera.py
 PyYAML>=6.0                  # lectura de config/config.yaml
 pydirectinput>=1.0.4         # envia teclas que los juegos DirectX si reconocen

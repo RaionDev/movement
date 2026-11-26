@@ -47,6 +47,13 @@ class ConfiguracionTeclado:
     retraso_inicio: float = 5.0
     """Segundos antes de empezar a teclear: tiempo para enfocar el juego."""
 
+    retraso_recalibracion: float = 5.0
+    """Segundos de margen tras pulsar F9 antes de volver a teclear.
+
+    Da tiempo a que todos se coloquen y se queden quietos; la postura de
+    referencia se captura al terminar esta cuenta atras, no al pulsar la tecla.
+    """
+
     teclas: dict[str, str] = field(
         default_factory=lambda: {
             Accion.IZQUIERDA.value: "left",
@@ -89,6 +96,14 @@ class ConfiguracionEstabilidad:
     enfriamiento_entre_acciones: float = 0.2
     enfriamiento_lateral: float = 0.15
     """Pausa minima entre cambios de carril; no afecta a saltar ni agacharse."""
+
+    recuperacion_gesto: float = 0.25
+    """Cuanto se ignora el canal lateral despues de un gesto vertical.
+
+    Incorporarse tras agacharse no es instantaneo: durante un momento el torso
+    sigue a medio camino y la zona leida no es la real, asi que el personaje
+    volveria al carril central por su cuenta.
+    """
     retardo_agacharse: float = 0.25
     """Cuanto hay que sostener el descenso para que cuente como agacharse.
 
@@ -127,6 +142,13 @@ class ResultadoFotograma:
     """Acciones a emitir ahora, en orden. Puede haber una de cada canal."""
 
     carril_personaje: ZonaLateral | None = None
+
+    gesto_vigente: Accion = Accion.NINGUNA
+    """Gesto vertical que sigue en curso, aunque su tecla ya se emitiera antes.
+
+    Un juego que necesita saber que el jugador sigue agachado no puede
+    deducirlo de `acciones`, que solo trae el disparo inicial.
+    """
 
     @property
     def hay_disparo(self) -> bool:

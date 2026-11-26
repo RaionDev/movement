@@ -6,6 +6,161 @@ teclado.
 
 ## Instalacion
 
+### Videojuego propio: Carrera Movement
+
+```bash
+python carrera.py                     # teclado: flechas, WASD e IJKL
+python carrera.py --camara            # cada persona frente a la cámara es un corredor
+python carrera.py --camara 1          # otra cámara
+python carrera.py --jugadores 2 --camara
+python carrera.py --camara --dispositivo cuda
+python carrera.py --video muestras/tres.mp4   # un video en bucle en lugar de la cámara
+```
+
+Runner local de **1 a 3 corredores simultáneos**, cada uno en su pista y con
+tres carriles. Supera obstáculos para sumar 10 puntos; cada choque resta 20. La
+partida dura 60 segundos y nadie queda eliminado. Hay tres clases de obstáculo,
+cada una con varios dibujos según el ambiente (barril, seta, cajas, fardo,
+roca...; tronco, cerca, barrera, muro...; tubería, rama, banderines,
+farolillos, arco de piedra...):
+
+- **Bajos y en un solo carril**: se esquivan cambiando de carril.
+- **Bajos y a lo ancho** de los tres carriles: hay que saltarlos.
+- **Una viga en alto** a lo ancho: hay que agacharse.
+
+Los dibujos de cada clase salen por turnos, así que no se repite el mismo dos
+veces seguidas; el cartel ESQUIVA / SALTA / AGÁCHATE confirma qué pide cada uno.
+Por los lados del camino asoman animales (conejos, ciervos, ovejas, vacas,
+zorros) que nunca pisan el sendero: son paisaje, no obstáculos. Cada gesto vertical dura 0,8 s; agacharse se mantiene mientras sigas
+abajo (o mantengas pulsada la tecla), y saltar interrumpe un agacharse en curso.
+
+El recorrido pasa por tres ambientes: **bosque → campo → atardecer**. El cielo,
+la luz y el suelo cambian gradualmente, y los árboles toman el aspecto del
+ambiente en el que asoman por el horizonte: al entrar al campo, los abetos
+cercanos siguen pasando mientras a lo lejos aparecen árboles redondos. Los
+choques sacuden la pista y muestran estrellas; cada obstáculo superado o fallado
+muestra +10 o −20.
+
+Cada tramo tiene su lugar: un **puente sobre un arroyo** en el bosque, un
+**molino** al llegar al campo y una **avenida de farolillos** al atardecer. En
+los últimos segundos se acerca el **arco de meta** con banderines; los
+corredores lo cruzan, frenan, se giran y celebran antes de que salga el podio.
+Cada personaje celebra a su manera: el perro da vueltas persiguiéndose la cola,
+el búho abre las alas y flota, el robot baila, el ninja salta girando, el oso y
+el elefante se mecen con los brazos en alto, y el gato y el ratón saludan. El
+ganador celebra con más energía y con confeti.
+
+Los obstáculos tienen pequeñas animaciones: los banderines ondean, los
+farolillos y los carteles se balancean, las hojas se mecen y la hierba se mueve
+al pie de las rocas. Solo se mueven los adornos: postes, vigas y bultos se
+quedan quietos, así que la forma que indica el gesto no cambia.
+
+Durante la carrera, la pista de quien va primero muestra la insignia **★ 1º**, o
+**★ 1º EMPATE** si comparte el primer puesto, y cuando cambia el líder aparece
+«¡Ahora lidera Ana!». Las **rachas** se notan en el corredor: con 3 aciertos
+seguidos le brillan las pisadas, con 5 deja una estela de su color y cada 10
+hay una pequeña fiesta de confeti.
+
+#### Con la cámara
+
+Cada persona controla **su propio** corredor; no hay consenso entre jugadores
+como en `jugar.py`. La miniatura de la cámara en la cabecera muestra a cada
+jugador con el color de su pista y su número (J1, J2, J3); quien sobre sale en
+gris y no juega.
+
+1. Antes de cada tanda la pantalla dice quién es J1, J2 y J3 y dónde se pone
+   cada uno: **colocaos de izquierda a derecha**, porque la persona de la
+   izquierda corre en la pista de la izquierda. Cuando estéis en vuestro sitio,
+   pulsad **Empezar** (o `Enter`). Después hay cinco segundos de presentación.
+2. En los últimos 2,5 s, **quedaos quietos** en postura normal: se captura la
+   postura de referencia de cada uno. Cada pista indica *te veo*, *calibrando*,
+   *lista* o *no te veo*.
+3. Inclínate o da un paso al lado para cambiar de carril, sube los hombros para
+   saltar y agáchate para pasar bajo las vigas.
+
+La pista se asigna al aparecer cada persona y se mantiene aunque se mueva, de
+modo que dos jugadores que se acercan al esquivar no se intercambian el
+personaje. `F9` recalibra a todos sin cambiar las pistas. El teclado sigue
+funcionando junto a la cámara. Con cámara, perder el foco de la ventana no pausa
+la partida (nadie está junto al teclado para reanudarla).
+
+Hace falta que quepan tres personas de pie en el encuadre: con tres jugadores la
+cámara debe estar lejos, y cuanto más lejos, peor detecta el modelo los gestos.
+Si el detector va lento en CPU, `--dispositivo cuda` o un `modelo.tamano_entrada`
+menor en `config/config.yaml` ayudan. El resto de ajustes de la cámara y de los
+gestos se leen de ese mismo archivo.
+
+#### Con el teclado
+
+| Jugador | Izquierda / derecha | Saltar | Agacharse |
+|---------|---------------------|--------|-----------|
+| Puesto 1 de la tanda | Flechas izquierda / derecha | Arriba | Abajo |
+| Puesto 2 de la tanda | A / D | W | S |
+| Puesto 3 de la tanda | J / L | I | K |
+
+Si el teclado físico no registra varias teclas simultáneas, prueba con menos
+jugadores.
+
+#### Torneo
+
+En el menú, escribe cuántas personas participan (sin límite) y pulsa
+**Aplicar**; elige cuántas corren por carrera (1 a 3). Escribe nombres
+diferentes (hasta 18 caracteres), elige sus personajes y pulsa **Comenzar
+torneo**. Hay 18: perro, gato, ratón, persona, león, elefante, oso, búho,
+guerrero, ninja, robot, pingüino, rana, zorro, panda, conejo, dinosaurio y
+colibrí (que celebra suspendido en el aire, zumbando de un lado a otro). Cada
+uno es de un solo jugador: en la galería, los que ya tiene otro salen apagados
+con su nombre y no se pueden elegir hasta que los suelte. Solo si hay más
+inscritos que personajes se permite repetir. El guerrero lleva un aura de energía que crece al
+saltar.
+
+Es un torneo **por eliminatorias**: los grupos se sortean, y **el mejor de cada
+carrera pasa a la siguiente ronda** hasta que queda un campeón. Las tandas se
+reparten lo más parejas posible: con siete inscritos y tres por carrera corren
+grupos de 3, 2 y 2, y los tres ganadores disputan la final. Si empatan a puntos,
+pasa quien lleve **la mejor racha** al terminar; es el mismo criterio que usa la
+insignia de líder durante la carrera, que en ese caso dice **★ 1º POR RACHA**. Todas las carreras recorren el mismo circuito.
+
+- Antes de cada tanda aparece quién es **J1, J2 y J3** con sus teclas (o, con
+  cámara, dónde ponerse). La carrera no arranca hasta pulsar **Empezar** o
+  `Enter`.
+- Al terminar cada tanda se ve su resultado y quién pasa de ronda.
+- Al final aparece el **podio** con el primero, el segundo y el tercero
+  celebrando, y debajo el resto de la clasificación. Si la final es de dos, el
+  tercer puesto es para el mejor de los eliminados en la ronda anterior.
+- **Repetir carrera** (`V` o el botón): vuelve a correr la misma tanda, con los
+  mismos jugadores, como si no se hubiera corrido. Sirve en la pausa, a mitad
+  de carrera, al ver el resultado y en el podio (repite la final).
+- Con **1 por carrera** no hay a quién ganar: cada uno corre solo y se clasifica
+  por puntos (contrarreloj).
+
+Los obstáculos de esquivar son altos (por encima de la cintura) para que no
+parezca que se pueden saltar: solo se evitan cambiando de carril.
+
+`P` pausa o continúa, `V` repite la carrera, `R` vuelve al menú, `F9` recalibra la cámara y `Esc`
+cierra.
+
+#### Detalles técnicos
+
+Gráficos de Tkinter. El paisaje (cielo, montañas, hierba y sendero) se pinta
+con Pillow en un hilo aparte y se muestra como una imagen por pista; los
+árboles son sprites. Tk repinta todo el lienzo en cada fotograma, y así se
+repinta un 38 % más rápido que con el paisaje dibujado figura a figura. Con
+cámara, el modelo analiza en su propio hilo para que la carrera no vaya a
+saltos al ritmo del detector.
+
+Al cerrar se guarda `rendimiento_carrera.log` en la raíz del proyecto: registra
+pausas de al menos 100 ms con el tiempo restante, el intervalo entre fotogramas
+y el coste de dibujo (incluido el repintado), además de pérdidas de foco. Las
+texturas de partículas son de Kenney (CC0); créditos y licencia en
+`src/movement/presentacion/recursos/`. No necesita internet durante la partida.
+
+`jugar.py` conserva el modo original de control colectivo para juegos externos:
+allí los dos o tres participantes deciden juntos las flechas de un único
+personaje.
+
+### Entorno de Movement
+
 ```bash
 python -m venv .venv
 .venv\Scripts\activate

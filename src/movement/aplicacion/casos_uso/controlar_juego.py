@@ -27,6 +27,7 @@ class ControlarJuego:
         presentador: Presentador | None = None,
         teclado_activo: bool = True,
         retraso_activacion: float = 0.0,
+        retraso_recalibracion: float = 0.0,
     ) -> None:
         self._fuente = fuente
         self._detector = detector
@@ -35,6 +36,9 @@ class ControlarJuego:
         self._presentador = presentador
         self._teclado_activo = teclado_activo
         self._retraso = max(retraso_activacion, 0.0)
+        self._retraso_recalibracion = max(retraso_recalibracion, 0.0)
+        self._marca_actual = 0.0
+        self._fin_recalibracion: float | None = None
         self._tiempos: deque[float] = deque(maxlen=30)
 
     def asignar_presentador(self, presentador: Presentador) -> None:
@@ -53,8 +57,28 @@ class ControlarJuego:
         return self._teclado_activo
 
     def recalibrar(self) -> None:
+        """Vuelve a capturar la postura de referencia, con margen para colocarse.
+
+        Mientras dura la cuenta atras la calibracion se reinicia en cada
+        fotograma y no se envian teclas: la referencia acaba capturandose con
+        la gente ya quieta, y no con el gesto de pulsar F9 a medias.
+        """
         self._procesador.reiniciar()
         self._controlador.soltar_todo()
+        self._fin_recalibracion = self._marca_actual + self._retraso_recalibracion
+
+    def _espera_recalibracion(self, marca: float) -> float:
+        """Segundos que quedan de recalibracion; 0 si no hay ninguna en curso."""
+        if self._fin_recalibracion is None:
+            return 0.0
+        restante = self._fin_recalibracion - marca
+        if restante <= 0.0:
+            self._fin_recalibracion = None
+            return 0.0
+        # Se descarta lo calibrado hasta ahora para que la referencia salga de
+        # los fotogramas posteriores a la cuenta atras.
+        self._procesador.reiniciar()
+        return restante
 
     def ejecutar(self) -> None:
         indice = 0
@@ -63,12 +87,14 @@ class ControlarJuego:
             for imagen in self._fuente.fotogramas():
                 ahora = time.perf_counter()
                 marca = ahora - inicio
+                self._marca_actual = marca
+                espera = self._espera_recalibracion(marca)
 
                 fotograma = self._detector.analizar(imagen, indice, marca)
                 resultado = self._procesador.ejecutar(fotograma)
                 ms_proceso = (time.perf_counter() - ahora) * 1000.0
 
-                restante = max(self._retraso - marca, 0.0)
+                restante = max(self._retraso - marca, espera, 0.0)
                 # Durante la cuenta atras se calibra pero no se teclea: da tiempo
                 # a poner el foco en el juego sin enviarle pulsaciones sueltas.
                 if self._teclado_activo and restante == 0.0:

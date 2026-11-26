@@ -9,15 +9,8 @@ from ..aplicacion.dto import EstadoSesion
 from ..aplicacion.puertos import Presentador
 from ..dominio.entidades import ESQUELETO, PersonaDetectada, PuntoClave
 from ..dominio.valores import Accion
-from .windows_api import (
-    VK_F8,
-    VK_F9,
-    VK_F10,
-    hacer_no_activable,
-    recortar,
-    tecla_pulsada,
-    titulo_ventana_activa,
-)
+from .atajos import AtajosGlobales
+from .windows_api import hacer_no_activable, recortar, titulo_ventana_activa
 
 _COLORES_ACCION: dict[Accion, tuple[int, int, int]] = {
     Accion.NINGUNA: (160, 160, 160),
@@ -41,6 +34,7 @@ class VentanaOpenCV(Presentador):
         siempre_encima: bool = True,
     ) -> None:
         self._titulo = titulo
+        self._atajos = AtajosGlobales(al_recalibrar, al_alternar_teclado)
         self._al_recalibrar = al_recalibrar
         self._al_alternar_teclado = al_alternar_teclado
         self._siempre_encima = siempre_encima
@@ -81,19 +75,8 @@ class VentanaOpenCV(Presentador):
         elif tecla == ord("t") and self._al_alternar_teclado is not None:
             self._al_alternar_teclado()
 
-        return self._atender_atajos_globales()
-
-    def _atender_atajos_globales(self) -> bool:
-        """F8 salir, F9 recalibrar, F10 teclado: funcionan sin foco."""
-        if tecla_pulsada(VK_F8):
-            return False
-        if tecla_pulsada(VK_F9) and self._al_recalibrar is not None:
-            self._al_recalibrar()
-            print("Recalibrado: quedate quieto un momento en postura neutra.")
-        if tecla_pulsada(VK_F10) and self._al_alternar_teclado is not None:
-            activo = self._al_alternar_teclado()
-            print(f"Envio de teclas: {'activado' if activo else 'desactivado'}")
-        return True
+        # F8/F9/F10 se leen del teclado global: la ventana nunca tiene el foco.
+        return self._atajos.atender()
 
     def _dibujar_persona(self, lienzo: Any, persona: PersonaDetectada, accion: Accion) -> None:
         color = _COLORES_ACCION[accion]

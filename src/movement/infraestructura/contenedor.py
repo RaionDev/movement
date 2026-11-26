@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from ..aplicacion.casos_uso.controlar_juego import ControlarJuego
 from ..aplicacion.casos_uso.procesar_fotograma import ProcesarFotograma
+from ..aplicacion.casos_uso.procesar_jugadores import ProcesarJugadores
+from ..aplicacion.casos_uso.seguir_jugadores import SeguirJugadores
 from ..aplicacion.dto import ConfiguracionApp
 from ..aplicacion.puertos import Presentador
 from ..dominio.puertos import ControladorEntrada, DetectorPose, FuenteVideo
-from ..dominio.valores import Accion
 from ..dominio.servicios.calibracion import CalibradorPersonas
 from ..dominio.servicios.carriles import (
     ControlLateral,
@@ -16,6 +17,9 @@ from ..dominio.servicios.carriles import (
 from ..dominio.servicios.consenso import SelectorEstrategia
 from ..dominio.servicios.estabilizador import EstabilizadorAcciones
 from ..dominio.servicios.interprete import InterpreteGestos
+from ..dominio.servicios.plazas import AsignadorPlazas
+from ..dominio.valores import Accion
+from ..presentacion.atajos import AtajosGlobales
 from ..presentacion.compuesto import PresentadorMultiple, RegistroDisparos
 from ..presentacion.consola import ConsolaSimple
 from ..presentacion.ventana_diagnostico import VentanaDiagnostico
@@ -23,6 +27,27 @@ from ..presentacion.ventana_opencv import VentanaOpenCV
 from .camara_opencv import CamaraOpenCV, VideoArchivoOpenCV
 from .detector_yolo import DetectorYoloPose
 from .teclado import TecladoDirectInput, TecladoSimulado
+
+
+def construir_carrera(
+    jugadores: int = 3,
+    camara: bool = False,
+    configuracion: ConfiguracionApp | None = None,
+    ruta_video: str | None = None,
+):
+    """Compone la carrera; con `camara` cada persona controla su corredor.
+
+    Sin cámara no se importa ni se inicializa nada de OpenCV ni del modelo: el
+    juego por teclado arranca al instante y no necesita pesos.
+    """
+    from ..dominio.servicios.carrera import Carrera
+    from ..presentacion.ventana_carrera import COLORES, VentanaCarrera
+
+    control = None
+    if camara or ruta_video:
+        contenedor = Contenedor(configuracion or ConfiguracionApp(), ruta_video=ruta_video)
+        control = contenedor.construir_seguidor_jugadores(jugadores, COLORES)
+    return VentanaCarrera(Carrera, jugadores, control=control)
 
 
 class Contenedor:
@@ -42,7 +67,28 @@ class Contenedor:
         self._ruta_video = ruta_video
         self._diagnostico = diagnostico
 
-    def construir_procesador(self) -> ProcesarFotograma:
+    def construir_seguidor_jugadores(self, plazas: int, colores) -> SeguirJugadores:
+        """Un procesador independiente por pista, analizando en segundo plano."""
+        from .vista_previa import VistaPreviaJugadores
+
+        return SeguirJugadores(
+            crear_fuente=lambda: self.construir_fuente(en_bucle=True),
+            crear_detector=self.construir_detector,
+            procesador=ProcesarJugadores(
+                AsignadorPlazas(plazas),
+                # La carrera es un juego de carriles sea cual sea `modo_lateral`.
+                lambda: self.construir_procesador(
+                    control_lateral=SeguidorCarriles(), max_personas=1
+                ),
+            ),
+            preparar_vista=VistaPreviaJugadores(colores),
+        )
+
+    def construir_procesador(
+        self,
+        control_lateral: ControlLateral | None = None,
+        max_personas: int | None = None,
+    ) -> ProcesarFotograma:
         cfg = self._configuracion
         interprete = InterpreteGestos(cfg.umbrales)
         calibrador = CalibradorPersonas(
@@ -77,8 +123,9 @@ class Contenedor:
             selector=selector,
             estabilizador_vertical=vertical,
             estabilizador_lateral=lateral,
-            control_lateral=self.construir_control_lateral(),
-            max_personas=cfg.consenso.max_personas,
+            control_lateral=control_lateral or self.construir_control_lateral(),
+            max_personas=max_personas or cfg.consenso.max_personas,
+            recuperacion_gesto=cfg.estabilidad.recuperacion_gesto,
         )
 
     def construir_control_lateral(self) -> ControlLateral:
@@ -91,9 +138,11 @@ class Contenedor:
             )
         return SeguidorCarriles()
 
-    def construir_fuente(self) -> FuenteVideo:
+    def construir_fuente(self, en_bucle: bool = False) -> FuenteVideo:
         if self._ruta_video:
-            return VideoArchivoOpenCV(self._ruta_video, espejo=self._configuracion.camara.espejo)
+            return VideoArchivoOpenCV(
+                self._ruta_video, espejo=self._configuracion.camara.espejo, en_bucle=en_bucle
+            )
         return CamaraOpenCV(self._configuracion.camara)
 
     def construir_detector(self) -> DetectorPose:
@@ -117,13 +166,25 @@ class Contenedor:
                 if self._configuracion.teclado.activo
                 else 0.0
             ),
+            retraso_recalibracion=self._configuracion.teclado.retraso_recalibracion,
         )
         caso.asignar_presentador(self._construir_presentador(caso))
         return caso
 
     def _construir_presentador(self, caso: ControlarJuego) -> Presentador:
         if not self._configuracion.mostrar_ventana:
-            return ConsolaSimple() if not self._diagnostico else RegistroDisparos()
+            # Sin ventana (--rapido, --sin-ventana) los atajos globales son el
+            # unico control posible: hay que engancharlos igualmente.
+            vista = RegistroDisparos() if self._diagnostico else ConsolaSimple()
+            return PresentadorMultiple(
+                [
+                    vista,
+                    AtajosGlobales(
+                        al_recalibrar=caso.recalibrar,
+                        al_alternar_teclado=caso.alternar_teclado,
+                    ),
+                ]
+            )
 
         if self._diagnostico:
             ventana = VentanaDiagnostico(

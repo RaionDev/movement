@@ -24,6 +24,7 @@ teclado:
   modo: pulso          # pulso | sostenido
   duracion_pulso: 0.05
   retraso_inicio: 5.0   # segundos para enfocar el juego antes de teclear
+  retraso_recalibracion: 5.0  # margen tras pulsar F9 para que todos se coloquen
   teclas:
     izquierda: left
     derecha: right
@@ -50,6 +51,7 @@ estabilidad:
   enfriamiento_entre_acciones: 0.2  # entre gestos verticales distintos: evita el rebote al caer
   retardo_agacharse: 0.25        # hay que mantenerse abajo: filtra el impulso previo al salto
   enfriamiento_lateral: 0.15     # entre cambios de carril; no afecta al salto
+  recuperacion_gesto: 0.25       # tras saltar o agacharse, cuanto se ignora el lateral
 
 # Postura de referencia contra la que se mide todo.
 calibracion:

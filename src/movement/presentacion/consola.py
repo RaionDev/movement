@@ -18,10 +18,17 @@ class ConsolaSimple(Presentador):
         if estado.fotograma.indice % self._cada == 0:
             sys.stdout.write(
                 f"\rpersonas={estado.personas} fps={estado.fps:4.1f} "
-                f"accion={estado.accion_emitida.value:<10} {estado.consenso.explicacion:<48}"
+                f"accion={estado.accion_emitida.value:<10} {self._aviso(estado):<48}"
             )
             sys.stdout.flush()
         return True
+
+    @staticmethod
+    def _aviso(estado: EstadoSesion) -> str:
+        """Sin ventana, esta linea es la unica pista de que se esta calibrando."""
+        if estado.segundos_para_activar > 0:
+            return f"calibrando, quedate quieto: {estado.segundos_para_activar:3.0f}s"
+        return estado.consenso.explicacion
 
     def cerrar(self) -> None:
         sys.stdout.write("\n")
