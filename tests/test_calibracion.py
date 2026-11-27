@@ -1,6 +1,7 @@
 """Pruebas del calibrador por persona."""
 from __future__ import annotations
 
+import pytest
 from conftest import construir_pose
 
 from movement.dominio.servicios.calibracion import CalibradorPersonas
@@ -211,3 +212,39 @@ def test_el_modo_adaptativo_si_sigue_al_jugador_en_reposo() -> None:
 
     senal = calibrador.senal(1, construir_pose(centro_y=241.0))
     assert abs(senal.desplazamiento_y) < 0.005
+
+
+def test_moverse_durante_calibracion_reinicia_el_tramo() -> None:
+    calibrador = CalibradorPersonas(UMBRALES, muestras_arranque=4)
+    for _ in range(3):
+        calibrador.senal(1, construir_pose())
+    calibrador.senal(1, construir_pose(centro_x=360))
+    assert calibrador.progreso(1) == 0.25
+    for _ in range(3):
+        calibrador.senal(1, construir_pose(centro_x=360))
+    assert calibrador.calibrado(1)
+    assert calibrador.senal(1, construir_pose(centro_x=360)).desplazamiento_x == 0
+
+
+def test_deriva_lenta_no_se_confunde_con_reposo() -> None:
+    calibrador = CalibradorPersonas(UMBRALES, muestras_arranque=12)
+    for paso in range(12):
+        calibrador.senal(1, construir_pose(centro_x=320 + paso * 2))
+    assert not calibrador.calibrado(1)
+
+
+def test_perder_confianza_reinicia_solo_la_calibracion_pendiente() -> None:
+    calibrador = CalibradorPersonas(UMBRALES, muestras_arranque=2)
+    calibrador.senal(1, construir_pose())
+    calibrador.senal(1, construir_pose(confianza=0.05))
+    assert calibrador.progreso(1) == 0
+    for _ in range(2):
+        calibrador.senal(1, construir_pose())
+    calibrador.senal(1, construir_pose(confianza=0.05))
+    assert calibrador.calibrado(1)
+
+
+@pytest.mark.parametrize("tolerancia", [0, -0.1, float("nan"), float("inf")])
+def test_tolerancia_debe_ser_positiva_y_finita(tolerancia: float) -> None:
+    with pytest.raises(ValueError, match="tolerancia_movimiento"):
+        CalibradorPersonas(UMBRALES, tolerancia_movimiento=tolerancia)

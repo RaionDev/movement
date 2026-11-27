@@ -135,6 +135,15 @@ Reglas que no se rompen:
 
 ## Dos canales: posicion lateral y gesto vertical
 
+Los atajos de brazos se procesan antes de estos canales, en `ControlarJuego`,
+mediante el servicio puro `GestosEspeciales`. No usan la linea base: comparan
+munecas y hombros, normalizando por el ancho de hombros. Ambas manos arriba
+solicitan recalibrar; se espera a brazos bajos y un tiempo de preparacion antes
+de reiniciar el procesador. Manos juntas frente al pecho producen `Accion.ESPACIO`
+una sola vez hasta volver a reposo visible. Mientras un atajo bloquea, no se
+procesan gestos normales ni se captura la referencia. La configuracion vive en
+`gestos_especiales`; espacio siempre usa un pulso, incluso en modo sostenido.
+
 El lateral y el vertical no se tratan igual, porque los juegos de carriles no
 responden a gestos sino a posiciones. `InterpreteGestos` produce dos cosas por
 persona:
@@ -184,8 +193,11 @@ juegos que no tengan carriles.
 
 ## Como se interpreta el movimiento
 
-`CalibradorPersonas` promedia los primeros `calibracion.muestras_arranque`
-fotogramas para fijar la postura de referencia de cada jugador y **la congela**:
+`CalibradorPersonas` promedia `calibracion.muestras_arranque` lecturas consecutivas
+estables para fijar la postura de referencia de cada jugador y **la congela**.
+Si la posicion, escala o inclinacion se aleja mas de `tolerancia_movimiento`
+del inicio del tramo, vuelve a empezar; tambien reinicia si pierde confianza
+antes de completar la captura. El panel muestra el porcentaje de progreso:
 todo se mide contra esa postura inicial. Mientras se fija no se emite senal, de
 modo que colocarse delante de la camara no dispara nada.
 

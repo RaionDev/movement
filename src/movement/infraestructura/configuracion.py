@@ -16,7 +16,7 @@ from ..aplicacion.dto import (
     ConfiguracionTeclado,
 )
 from ..aplicacion.puertos import RepositorioConfiguracion
-from ..dominio.valores import ConfiguracionConsenso, UmbralesGesto
+from ..dominio.valores import ConfiguracionConsenso, ConfiguracionGestosEspeciales, UmbralesGesto
 
 T = TypeVar("T")
 
@@ -57,6 +57,9 @@ class ConfiguracionYaml(RepositorioConfiguracion):
             consenso=_construir(ConfiguracionConsenso, datos.get("consenso")),
             estabilidad=_construir(ConfiguracionEstabilidad, datos.get("estabilidad")),
             calibracion=_construir(ConfiguracionCalibracion, datos.get("calibracion")),
+            gestos_especiales=_construir(
+                ConfiguracionGestosEspeciales, datos.get("gestos_especiales")
+            ),
             modo_lateral=str(datos.get("modo_lateral", "carriles")),
             mostrar_ventana=bool(datos.get("mostrar_ventana", True)),
             ventana_siempre_encima=bool(datos.get("ventana_siempre_encima", True)),

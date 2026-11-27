@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from conftest import construir_pose
+from conftest import construir_pose, construir_pose_brazos
 
 from movement.aplicacion.casos_uso.controlar_juego import ControlarJuego
 from movement.aplicacion.casos_uso.procesar_fotograma import ProcesarFotograma
@@ -13,8 +13,14 @@ from movement.dominio.servicios.calibracion import CalibradorPersonas
 from movement.dominio.servicios.carriles import SeguidorCarriles
 from movement.dominio.servicios.consenso import SelectorEstrategia
 from movement.dominio.servicios.estabilizador import EstabilizadorAcciones
+from movement.dominio.servicios.gestos_especiales import GestosEspeciales
 from movement.dominio.servicios.interprete import InterpreteGestos
-from movement.dominio.valores import Accion, ConfiguracionConsenso, UmbralesGesto
+from movement.dominio.valores import (
+    Accion,
+    ConfiguracionConsenso,
+    ConfiguracionGestosEspeciales,
+    UmbralesGesto,
+)
 from movement.infraestructura.teclado import TecladoSimulado
 
 UMBRALES = UmbralesGesto(lateral=0.3, salto=0.2, agacharse=0.25)
@@ -131,3 +137,46 @@ def test_sin_margen_de_recalibracion_se_sigue_teclando() -> None:
     caso.recalibrar()
     caso.ejecutar()
     assert Accion.DERECHA in teclado.historial
+
+
+def _ejecutar_brazos(monkeypatch, secuencia, activo=True, retraso=0):
+    from movement.aplicacion.casos_uso import controlar_juego
+
+    reloj = iter([0] + [t for t, _, _ in secuencia for _ in range(2)])
+    monkeypatch.setattr(controlar_juego.time, "perf_counter", lambda: next(reloj))
+
+    class DetectorBrazos(DetectorPose):
+        def analizar(self, imagen, indice, marca_tiempo):
+            _, gesto, x = secuencia[indice]
+            return FotogramaAnalizado(indice, marca_tiempo, [
+                PersonaDetectada(1, construir_pose_brazos(gesto, centro_x=x))
+            ])
+
+    procesador = _procesador()
+    procesador.ejecutar(FotogramaAnalizado(0, 0, [PersonaDetectada(1, construir_pose())]))
+    teclado = TecladoSimulado()
+    caso = ControlarJuego(
+        _FuenteFalsa(len(secuencia)), DetectorBrazos(), procesador, teclado,
+        teclado_activo=activo, retraso_activacion=retraso,
+        gestos_especiales=GestosEspeciales(ConfiguracionGestosEspeciales()),
+    )
+    caso.ejecutar()
+    return teclado.historial
+
+
+def test_recalibracion_corporal_captura_nueva_posicion_solo_con_brazos_bajos(monkeypatch):
+    secuencia = [(t, "recalibrar", 500) for t in (0, 0.6, 1.3, 1.5)]
+    secuencia += [(t, "reposo", 500) for t in (1.7, 2.3, 2.8, 3)]
+    secuencia += [(3.2, "reposo", 570)]
+    assert _ejecutar_brazos(monkeypatch, secuencia) == [Accion.DERECHA]
+
+
+def test_espacio_no_emite_flechas_aunque_la_referencia_este_desajustada(monkeypatch):
+    secuencia = [(t, "espacio", 500) for t in (0, 0.3, 0.6, 0.9)]
+    assert _ejecutar_brazos(monkeypatch, secuencia) == [Accion.ESPACIO]
+
+
+def test_espacio_respeta_teclado_desactivado_y_cuenta_atras(monkeypatch):
+    secuencia = [(t, "espacio", 500) for t in (0, 0.3, 0.6)]
+    assert _ejecutar_brazos(monkeypatch, secuencia, activo=False) == []
+    assert _ejecutar_brazos(monkeypatch, secuencia, retraso=5) == []

@@ -2,10 +2,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
 
 from ..dominio.entidades import FotogramaAnalizado
 from ..dominio.servicios.consenso import LecturaPersona, ResultadoConsenso
-from ..dominio.valores import Accion, ConfiguracionConsenso, UmbralesGesto, ZonaLateral
+from ..dominio.valores import (
+    Accion,
+    ConfiguracionConsenso,
+    ConfiguracionGestosEspeciales,
+    UmbralesGesto,
+    ZonaLateral,
+)
 
 
 @dataclass(frozen=True)
@@ -60,6 +67,7 @@ class ConfiguracionTeclado:
             Accion.DERECHA.value: "right",
             Accion.SALTAR.value: "up",
             Accion.AGACHARSE.value: "down",
+            Accion.ESPACIO.value: "space",
         }
     )
 
@@ -79,6 +87,9 @@ class ConfiguracionCalibracion:
     muestras_arranque: int = 12
     """Fotogramas que se promedian al principio para fijar la referencia."""
 
+    tolerancia_movimiento: float = 0.08
+    """Variacion maxima respecto al inicio del tramo, en fracciones del torso."""
+
     factor_adaptacion: float = 0.04
     """Solo en modo adaptativo: cuanto sigue la referencia al jugador en reposo."""
 
@@ -87,6 +98,8 @@ class ConfiguracionCalibracion:
             raise ValueError(f"Modo de calibracion desconocido: '{self.modo}'")
         if self.muestras_arranque < 1:
             raise ValueError("muestras_arranque debe ser al menos 1")
+        if not isfinite(self.tolerancia_movimiento) or self.tolerancia_movimiento <= 0:
+            raise ValueError("tolerancia_movimiento debe ser positiva y finita")
 
 
 @dataclass(frozen=True)
@@ -123,6 +136,9 @@ class ConfiguracionApp:
     consenso: ConfiguracionConsenso = field(default_factory=ConfiguracionConsenso)
     estabilidad: ConfiguracionEstabilidad = field(default_factory=ConfiguracionEstabilidad)
     calibracion: ConfiguracionCalibracion = field(default_factory=ConfiguracionCalibracion)
+    gestos_especiales: ConfiguracionGestosEspeciales = field(
+        default_factory=ConfiguracionGestosEspeciales
+    )
     modo_lateral: str = "carriles"
     """'carriles' mantiene al personaje en el mismo carril que el jugador;
     'gestos' emite la direccion tal cual, para juegos sin carriles."""
@@ -176,6 +192,7 @@ class EstadoSesion:
     """Carril en el que el sistema cree que esta el personaje del juego."""
 
     segundos_para_activar: float = 0.0
+    aviso_gesto: str = ""
     """Cuenta atras restante antes de que empiecen a enviarse teclas."""
 
     @property

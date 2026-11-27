@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 
 from ..entidades import Pose
 from ..valores import SenalMovimiento, UmbralesGesto
@@ -89,25 +90,36 @@ class CalibradorPersonas:
         factor_adaptacion: float = 0.04,
         muestras_arranque: int = 12,
         invertir_lateral: bool = False,
+        tolerancia_movimiento: float = 0.08,
     ) -> None:
         if not 0.0 <= factor_adaptacion <= 1.0:
             raise ValueError("factor_adaptacion debe estar en [0, 1]")
         if muestras_arranque < 1:
             raise ValueError("muestras_arranque debe ser al menos 1")
+        if not isfinite(tolerancia_movimiento) or tolerancia_movimiento <= 0:
+            raise ValueError("tolerancia_movimiento debe ser positiva y finita")
         self._umbrales = umbrales
         self._adaptativa = adaptativa
         self._factor = factor_adaptacion
         self._muestras_arranque = muestras_arranque
         self._invertir = invertir_lateral
         self._bases: dict[int, LineaBase] = {}
+        self._anclas: dict[int, LineaBase] = {}
+        self._tolerancia = tolerancia_movimiento
 
     def olvidar(self, ids_vigentes: set[int]) -> None:
         """Descarta las lineas base de personas que ya no estan en escena."""
         for id_perdido in set(self._bases) - ids_vigentes:
             del self._bases[id_perdido]
+            self._anclas.pop(id_perdido, None)
 
     def reiniciar(self) -> None:
         self._bases.clear()
+        self._anclas.clear()
+
+    def progreso(self, id_seguimiento: int) -> float:
+        base = self._bases.get(id_seguimiento)
+        return min(base.muestras / self._muestras_arranque, 1.0) if base else 0.0
 
     def calibrado(self, id_seguimiento: int) -> bool:
         base = self._bases.get(id_seguimiento)
@@ -117,14 +129,33 @@ class CalibradorPersonas:
         """Devuelve la senal normalizada y actualiza la linea base si procede."""
         confianza_minima = self._umbrales.confianza_minima
         if not pose.es_utilizable(confianza_minima):
+            if not self.calibrado(id_seguimiento):
+                self._bases.pop(id_seguimiento, None)
+                self._anclas.pop(id_seguimiento, None)
             return SenalMovimiento()
 
         base = self._bases.get(id_seguimiento)
         if base is None:
             self._bases[id_seguimiento] = LineaBase.desde(pose, confianza_minima)
+            self._anclas[id_seguimiento] = LineaBase.desde(pose, confianza_minima)
             return SenalMovimiento(confianza=self._confianza(pose))
 
         if base.muestras < self._muestras_arranque:
+            ancla = self._anclas[id_seguimiento]
+            escala = max(ancla.escala, 1e-6)
+            hombros = pose.centro_hombros
+            variacion = max(
+                abs(hombros.x - ancla.hombros_x) / escala,
+                abs(hombros.y - ancla.hombros_y) / escala,
+                abs(pose.escala_referencia(confianza_minima) - ancla.escala) / escala,
+                abs(inclinacion_de(pose) - ancla.inclinacion)
+                if pose.caderas_fiables(confianza_minima) else 0.0,
+            )
+            # Comparar con el inicio del tramo evita aceptar una deriva lenta.
+            if variacion > self._tolerancia:
+                self._bases[id_seguimiento] = LineaBase.desde(pose, confianza_minima)
+                self._anclas[id_seguimiento] = LineaBase.desde(pose, confianza_minima)
+                return SenalMovimiento(confianza=self._confianza(pose))
             # Todavia se esta fijando la referencia: se promedia la postura y no
             # se emite senal, para no disparar acciones mientras te colocas.
             base.mezclar(pose, 1.0 / (base.muestras + 1), confianza_minima)

@@ -32,7 +32,6 @@ class CamaraOpenCV(FuenteVideo):
         self._nuevo = threading.Event()
         self._parar = threading.Event()
         self._ultimo = None
-        self._agotada = False
         self.descartados = 0
         """Fotogramas que se han tirado por llegar mas rapido de lo que se consumen."""
 
@@ -92,14 +91,17 @@ class CamaraOpenCV(FuenteVideo):
             if not leido:
                 with self._lock:
                     self._ultimo = None
-                self._nuevo.set()
+                    self._nuevo.set()
                 return
+            imagen = self._orientar(imagen)
             with self._lock:
                 if self._nuevo.is_set():
                     # El anterior no se llego a consumir: se tira sin miramientos.
                     self.descartados += 1
-                self._ultimo = self._orientar(imagen)
-            self._nuevo.set()
+                self._ultimo = imagen
+                # Publicar imagen y aviso juntos evita volver a entregar la misma
+                # imagen si el consumidor limpia el evento entre ambas operaciones.
+                self._nuevo.set()
 
     def _orientar(self, imagen: Imagen) -> Imagen:
         return cv2.flip(imagen, 1) if self._configuracion.espejo else imagen

@@ -18,6 +18,7 @@ _COLORES_ACCION: dict[Accion, tuple[int, int, int]] = {
     Accion.DERECHA: (60, 200, 255),
     Accion.SALTAR: (80, 230, 120),
     Accion.AGACHARSE: (180, 120, 255),
+    Accion.ESPACIO: (80, 220, 255),
 }
 _CONFIANZA_DIBUJO = 0.3
 _FUENTE = cv2.FONT_HERSHEY_SIMPLEX
@@ -110,10 +111,16 @@ class VentanaOpenCV(Presentador):
             or Accion.NINGUNA.value.upper()
         )
         cv2.putText(lienzo, f"ACCION: {emitidas}", (16, 36), _FUENTE, 0.9, color, 2)
+        if estado.aviso_gesto:
+            cv2.putText(
+                lienzo, estado.aviso_gesto, (16, alto // 2 - 32),
+                _FUENTE, 0.7, (60, 200, 255), 2,
+            )
         if any(not lectura.calibrada for lectura in estado.lecturas):
+            progreso = min(lectura.progreso_calibracion for lectura in estado.lecturas)
             cv2.putText(
                 lienzo,
-                "CALIBRANDO: quedate quieto en postura normal",
+                f"CALIBRANDO {progreso:.0%}: quedate quieto en postura normal",
                 (16, alto // 2),
                 _FUENTE,
                 0.8,

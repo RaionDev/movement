@@ -12,8 +12,13 @@ class RegistroDisparos(Presentador):
 
     def __init__(self, mostrar_detalle: bool = True) -> None:
         self._detalle = mostrar_detalle
+        self._ultimo_aviso = ""
 
     def mostrar(self, imagen: Any, estado: EstadoSesion) -> bool:
+        if estado.aviso_gesto != self._ultimo_aviso:
+            if estado.aviso_gesto:
+                print(estado.aviso_gesto)
+            self._ultimo_aviso = estado.aviso_gesto
         if estado.disparo_nuevo:
             detalle = f"  <- {estado.consenso.explicacion}" if self._detalle else ""
             acciones = " + ".join(

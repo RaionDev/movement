@@ -56,3 +56,21 @@ def construir_pose(
 @pytest.fixture
 def pose_neutra() -> Pose:
     return construir_pose()
+
+
+def construir_pose_brazos(gesto: str, **parametros) -> Pose:
+    pose = construir_pose(**parametros)
+    puntos = list(pose.puntos)
+    centro = pose.centro_hombros
+    ancho = pose.ancho_hombros
+    altura, separacion = {
+        "recalibrar": (-1.0, 0.7),
+        "espacio": (0.4, 0.1),
+        "reposo": (1.0, 0.7),
+    }[gesto]
+    for clave, signo in ((PuntoClave.MUNECA_IZQ, -1), (PuntoClave.MUNECA_DER, 1)):
+        puntos[clave] = Punto(
+            centro.x + signo * ancho * separacion, centro.y + ancho * altura,
+            centro.confianza,
+        )
+    return Pose(puntos)
