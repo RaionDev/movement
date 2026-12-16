@@ -18,7 +18,7 @@ class ZonaLateral(IntEnum):
     DERECHA = 1
 
     @property
-    def accion(self) -> "Accion":
+    def accion(self) -> Accion:
         """Accion equivalente si se interpretara la zona como un gesto suelto."""
         if self is ZonaLateral.IZQUIERDA:
             return Accion.IZQUIERDA
@@ -141,6 +141,8 @@ class ConfiguracionConsenso:
     def __post_init__(self) -> None:
         if not 1 <= self.max_personas <= 8:
             raise ValueError("max_personas debe estar entre 1 y 8")
+        if not isfinite(self.umbral_mayoria) or not 0.0 < self.umbral_mayoria <= 1.0:
+            raise ValueError("umbral_mayoria debe estar en el rango (0, 1]")
 
 
 @dataclass(frozen=True)

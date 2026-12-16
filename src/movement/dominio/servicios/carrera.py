@@ -8,16 +8,35 @@ from random import Random
 
 from ..valores import Accion
 
+TIPOS_OBSTACULO = ("bloque", "valla", "arco")
+
+PUNTOS_MONEDA = 5
+"""Lo que vale una moneda: la mitad que superar un obstáculo, para que no lo eclipse."""
+
+PROBABILIDAD_MONEDA = 0.6
+"""Fracción de huecos entre obstáculos que llevan moneda."""
+
 
 @dataclass(frozen=True)
 class ObstaculoCarrera:
     llegada: float
     carril: int
     tipo: str
+    jugador: int | None = None
+    """De qué corredor es; `None` si lo tienen todos (útil en pruebas)."""
 
     @property
     def ocupa_todos_los_carriles(self) -> bool:
         return self.tipo in ("valla", "arco")
+
+
+@dataclass(frozen=True)
+class MonedaCarrera:
+    """Se recoge estando en su carril cuando pasa, salte o se agache."""
+
+    llegada: float
+    carril: int
+    jugador: int | None = None
 
 
 @dataclass
@@ -31,6 +50,8 @@ class Corredor:
     golpe_hasta: float = 0.0
     racha: int = 0
     """Obstáculos superados seguidos; es solo un aliciente, no da puntos."""
+    monedas: int = 0
+    mejor_racha: int = 0
 
 
 UMBRALES_RACHA = (3, 5, 10)
@@ -42,8 +63,18 @@ def nivel_racha(racha: int) -> int:
     return sum(racha >= umbral for umbral in UMBRALES_RACHA)
 
 
+def _afecta(objeto, jugador: int) -> bool:
+    return objeto.jugador is None or objeto.jugador == jugador
+
+
 class Carrera:
-    """Todos recorren el mismo circuito; cada entrada afecta a un solo jugador.
+    """Cada corredor tiene su propio recorrido, igual de exigente que el de los demás.
+
+    Todos se cruzan con obstáculos en los mismos instantes y con los mismos
+    tipos en la misma cantidad, pero cada uno en otro orden y en otros
+    carriles: no se puede copiar al vecino, y nadie tiene un recorrido más
+    fácil. Las monedas también llegan a la vez para todos, cada una en un
+    carril al azar. Cada entrada afecta a un solo jugador.
 
     El reloj avanza únicamente al recibir tiempo de juego. Así una pausa o
     perder el foco no consume gestos ni acerca obstáculos.
@@ -64,17 +95,35 @@ class Carrera:
         self.tiempo = 0.0
         self.pausada = False
         azar = Random(semilla)
-        obstaculos = []
+        llegadas, tipos = [], []
         llegada = 4.0
         while llegada < duracion:
-            obstaculos.append(
-                ObstaculoCarrera(
-                    llegada, azar.randrange(3), azar.choice(("bloque", "valla", "arco"))
-                )
-            )
+            llegadas.append(llegada)
+            tipos.append(azar.choice(TIPOS_OBSTACULO))
             llegada += max(1.1, 2.0 - llegada / 80)
-        self.obstaculos = tuple(obstaculos)
+        # Monedas a mitad de camino entre dos obstáculos: da tiempo a ir a por
+        # ella y a volver a colocarse para el siguiente.
+        huecos = [
+            (a + b) / 2
+            for a, b in zip(llegadas, llegadas[1:], strict=False)
+            if azar.random() < PROBABILIDAD_MONEDA
+        ]
+        obstaculos, monedas = [], []
+        for jugador in range(jugadores):
+            # Un azar propio por jugador: su recorrido no depende de cuántos
+            # corran, así que la pista 1 es la misma con uno que con tres.
+            propio = Random(f"{semilla}-{jugador}")
+            orden = list(tipos)
+            propio.shuffle(orden)
+            obstaculos.extend(
+                ObstaculoCarrera(t, propio.randrange(3), tipo, jugador)
+                for t, tipo in zip(llegadas, orden, strict=True)
+            )
+            monedas.extend(MonedaCarrera(t, propio.randrange(3), jugador) for t in huecos)
+        self.obstaculos = tuple(sorted(obstaculos, key=lambda o: (o.llegada, o.jugador)))
+        self.monedas = tuple(sorted(monedas, key=lambda m: (m.llegada, m.jugador)))
         self._siguiente = 0
+        self._siguiente_moneda = 0
 
     @property
     def terminada(self) -> bool:
@@ -163,7 +212,9 @@ class Carrera:
             obstaculo = self.obstaculos[self._siguiente]
             if obstaculo.llegada > destino:
                 break
-            for corredor in self.corredores:
+            for numero, corredor in enumerate(self.corredores):
+                if not _afecta(obstaculo, numero):
+                    continue
                 gesto = corredor.gesto if obstaculo.llegada < corredor.fin_gesto else Accion.NINGUNA
                 esquivado = (
                     (not obstaculo.ocupa_todos_los_carriles and corredor.carril != obstaculo.carril)
@@ -174,22 +225,40 @@ class Carrera:
                     corredor.puntos += 10
                     corredor.aciertos += 1
                     corredor.racha += 1
+                    corredor.mejor_racha = max(corredor.mejor_racha, corredor.racha)
                 else:
                     corredor.puntos -= 20
                     corredor.choques += 1
                     corredor.racha = 0
                     corredor.golpe_hasta = obstaculo.llegada + 0.4
             self._siguiente += 1
+        while self._siguiente_moneda < len(self.monedas):
+            moneda = self.monedas[self._siguiente_moneda]
+            if moneda.llegada > destino:
+                break
+            for numero, corredor in enumerate(self.corredores):
+                if _afecta(moneda, numero) and corredor.carril == moneda.carril:
+                    corredor.puntos += PUNTOS_MONEDA
+                    corredor.monedas += 1
+            self._siguiente_moneda += 1
         self.tiempo = destino
         for corredor in self.corredores:
             if self.tiempo >= corredor.fin_gesto:
                 corredor.gesto = Accion.NINGUNA
 
-    def visibles(self) -> tuple[ObstaculoCarrera, ...]:
+    def visibles(self, jugador: int = 0) -> tuple[ObstaculoCarrera, ...]:
+        """Obstáculos que ya se ven en la pista de `jugador`, del más cercano al más lejano."""
         return tuple(
             obstaculo
             for obstaculo in self.obstaculos[self._siguiente :]
-            if obstaculo.llegada - self.tiempo <= self.ANTICIPACION
+            if obstaculo.llegada - self.tiempo <= self.ANTICIPACION and _afecta(obstaculo, jugador)
+        )
+
+    def monedas_visibles(self, jugador: int = 0) -> tuple[MonedaCarrera, ...]:
+        return tuple(
+            moneda
+            for moneda in self.monedas[self._siguiente_moneda :]
+            if moneda.llegada - self.tiempo <= self.ANTICIPACION and _afecta(moneda, jugador)
         )
 
 

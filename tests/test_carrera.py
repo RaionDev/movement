@@ -5,8 +5,10 @@ from __future__ import annotations
 import pytest
 
 from movement.dominio.servicios.carrera import (
+    PUNTOS_MONEDA,
     AnunciadorLider,
     Carrera,
+    MonedaCarrera,
     ObstaculoCarrera,
     nivel_racha,
 )
@@ -16,6 +18,7 @@ from movement.dominio.valores import Accion
 def carrera_con_obstaculo(tipo: str) -> Carrera:
     carrera = Carrera()
     carrera.obstaculos = (ObstaculoCarrera(4.0, 1, tipo),)
+    carrera.monedas = ()
     return carrera
 
 
@@ -133,9 +136,65 @@ def test_final_conserva_resultados_y_admite_empates():
 def test_circuito_reproducible_y_visibilidad_anticipada():
     carrera = Carrera()
     assert carrera.obstaculos == Carrera().obstaculos
+    assert carrera.monedas == Carrera().monedas
     assert carrera.visibles() == ()
     carrera.avanzar(1)
-    assert carrera.visibles() == (carrera.obstaculos[0],)
+    primero = next(o for o in carrera.obstaculos if o.jugador == 0)
+    assert carrera.visibles(0) == (primero,)
+
+
+def recorrido(carrera: Carrera, jugador: int):
+    return [o for o in carrera.obstaculos if o.jugador == jugador]
+
+
+def test_cada_jugador_tiene_su_recorrido_igual_de_exigente():
+    carrera = Carrera(3, semilla=11)
+    recorridos = [recorrido(carrera, j) for j in range(3)]
+    # Mismos instantes y misma cantidad de cada tipo: nadie lo tiene más fácil.
+    assert len({tuple(o.llegada for o in r) for r in recorridos}) == 1
+    assert len({tuple(sorted(o.tipo for o in r)) for r in recorridos}) == 1
+    # Pero el orden y los carriles cambian: no se puede copiar al vecino.
+    assert len({tuple((o.tipo, o.carril) for o in r) for r in recorridos}) == 3
+    assert {o.tipo for o in recorridos[0]} == {"bloque", "valla", "arco"}
+
+
+def test_el_recorrido_de_una_pista_no_depende_de_cuantos_corran():
+    assert recorrido(Carrera(3, semilla=4), 0) == recorrido(Carrera(1, semilla=4), 0)
+
+
+def test_cada_jugador_solo_ve_sus_obstaculos():
+    carrera = Carrera(3, semilla=2)
+    carrera.avanzar(2)
+    for jugador in range(3):
+        assert carrera.visibles(jugador)
+        assert all(o.jugador == jugador for o in carrera.visibles(jugador))
+        assert all(m.jugador == jugador for m in carrera.monedas_visibles(jugador))
+
+
+def test_las_monedas_llegan_entre_obstaculos_y_a_la_vez_para_todos():
+    carrera = Carrera(3, semilla=5)
+    llegadas = sorted({o.llegada for o in carrera.obstaculos})
+    por_jugador = [[m.llegada for m in carrera.monedas if m.jugador == j] for j in range(3)]
+    assert por_jugador[0] and por_jugador[0] == por_jugador[1] == por_jugador[2]
+    for t in por_jugador[0]:
+        antes = max(a for a in llegadas if a < t)
+        despues = min(a for a in llegadas if a > t)
+        assert t == pytest.approx((antes + despues) / 2)
+
+
+def test_la_moneda_se_recoge_estando_en_su_carril():
+    carrera = Carrera()
+    carrera.obstaculos = ()
+    carrera.monedas = (MonedaCarrera(2.0, 0), MonedaCarrera(3.0, 1, jugador=1))
+    carrera.actuar(0, Accion.IZQUIERDA)
+    carrera.actuar(0, Accion.SALTAR)  # saltando también se recoge
+    carrera.avanzar(5)
+    a, b, c = carrera.corredores
+    assert (a.monedas, a.puntos) == (1, PUNTOS_MONEDA)
+    # La segunda es solo del jugador 1: el 2, aunque esté en ese carril, no la ve.
+    assert (b.monedas, b.puntos) == (1, PUNTOS_MONEDA)
+    assert (c.monedas, c.puntos) == (0, 0)
+    assert a.racha == 0  # las monedas no cuentan para la racha
 
 
 @pytest.mark.parametrize("jugadores", [0, 4])
@@ -202,6 +261,7 @@ def carrera_con_bloques(*llegadas: float) -> Carrera:
     """Bloques en el carril central: quien se aparta los supera, quien no, choca."""
     carrera = Carrera()
     carrera.obstaculos = tuple(ObstaculoCarrera(t, 1, "bloque") for t in llegadas)
+    carrera.monedas = ()
     return carrera
 
 

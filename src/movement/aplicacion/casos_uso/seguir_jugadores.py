@@ -30,6 +30,8 @@ class InstantaneaJugadores:
     """'cargando' (abriendo cámara y modelo), 'activa', 'error' o 'detenida'."""
 
     error: str = ""
+    inicio_analisis: float | None = None
+    """Reloj monotónico al recibir la imagen; incluye la latencia del detector."""
 
 
 class SeguirJugadores:
@@ -107,18 +109,30 @@ class SeguirJugadores:
 
     def procesar(self, imagen: Imagen, indice: int, marca: float) -> ResultadoJugadores:
         """Un paso completo; el hilo lo repite, y las pruebas lo llaman directamente."""
+        inicio_analisis = self._reloj()
         self._aplicar_ordenes()
         if self._detector is None:
             self._detector = self._crear_detector()
         fotograma = self._detector.analizar(imagen, indice, marca)
         resultado = self._procesador.ejecutar(fotograma)
-        vista = self._preparar_vista(imagen, resultado) if self._preparar_vista else None
         self._tiempos.append(self._reloj())
+        # Publicar el nuevo carril y los gestos antes de dibujar la miniatura para
+        # que el juego responda sin esperar la composicion de la vista previa.
         with self._lock:
             self._gestos.extend(resultado.gestos)
             self._ultima = InstantaneaJugadores(
-                resultado.estados, (), vista, self._ultima.numero + 1, self._fps(), "activa"
+                resultado.estados,
+                (),
+                self._ultima.vista,
+                self._ultima.numero + 1,
+                self._fps(),
+                "activa",
+                inicio_analisis=inicio_analisis,
             )
+        if self._preparar_vista:
+            vista = self._preparar_vista(imagen, resultado)
+            with self._lock:
+                self._ultima = replace(self._ultima, vista=vista)
         return resultado
 
     def _aplicar_ordenes(self) -> None:

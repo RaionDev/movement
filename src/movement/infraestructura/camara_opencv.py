@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Iterator
+from collections.abc import Iterator
 
 import cv2
 
@@ -77,8 +77,9 @@ class CamaraOpenCV(FuenteVideo):
     def _fotogramas_directos(self) -> Iterator[Imagen]:
         """Lectura sincrona, sin hilo. Util para depurar la captura."""
         try:
-            while True:
-                leido, imagen = self._captura.read()
+            captura = self._captura
+            while captura is not None and not self._parar.is_set():
+                leido, imagen = captura.read()
                 if not leido:
                     break
                 yield self._orientar(imagen)
@@ -86,8 +87,9 @@ class CamaraOpenCV(FuenteVideo):
             self.cerrar()
 
     def _leer_sin_parar(self) -> None:
-        while not self._parar.is_set():
-            leido, imagen = self._captura.read()
+        captura = self._captura
+        while not self._parar.is_set() and captura is not None:
+            leido, imagen = captura.read()
             if not leido:
                 with self._lock:
                     self._ultimo = None
@@ -109,10 +111,12 @@ class CamaraOpenCV(FuenteVideo):
     def cerrar(self) -> None:
         self._parar.set()
         self._nuevo.set()
-        if self._hilo is not None and self._hilo is not threading.current_thread():
-            self._hilo.join(timeout=1.0)
-            self._hilo = None
-        if self._captura is not None:
+        hilo = self._hilo
+        if hilo is not None and hilo is not threading.current_thread():
+            hilo.join(timeout=1.0)
+            if not hilo.is_alive():
+                self._hilo = None
+        if self._captura is not None and (hilo is None or not hilo.is_alive()):
             self._captura.release()
             self._captura = None
 
@@ -125,24 +129,37 @@ class VideoArchivoOpenCV(FuenteVideo):
         self._espejo = espejo
         self._en_bucle = en_bucle
         self._captura: cv2.VideoCapture | None = None
+        self._parar = threading.Event()
+        self._lock = threading.Lock()
 
     def fotogramas(self) -> Iterator[Imagen]:
-        self._captura = cv2.VideoCapture(self._ruta)
-        if not self._captura.isOpened():
-            raise RuntimeError(f"No se pudo abrir el video: {self._ruta}")
+        self._parar.clear()
+        with self._lock:
+            self._captura = cv2.VideoCapture(self._ruta)
+            if not self._captura.isOpened():
+                raise RuntimeError(f"No se pudo abrir el video: {self._ruta}")
         try:
-            while True:
-                leido, imagen = self._captura.read()
-                if not leido:
-                    if not self._en_bucle:
+            fallos_seguidos = 0
+            while not self._parar.is_set():
+                with self._lock:
+                    captura = self._captura
+                    if captura is None:
                         break
-                    self._captura.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                    continue
+                    leido, imagen = captura.read()
+                    if not leido:
+                        if not self._en_bucle or fallos_seguidos >= 1:
+                            break
+                        fallos_seguidos += 1
+                        captura.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                        continue
+                    fallos_seguidos = 0
                 yield cv2.flip(imagen, 1) if self._espejo else imagen
         finally:
             self.cerrar()
 
     def cerrar(self) -> None:
-        if self._captura is not None:
-            self._captura.release()
-            self._captura = None
+        self._parar.set()
+        with self._lock:
+            if self._captura is not None:
+                self._captura.release()
+                self._captura = None

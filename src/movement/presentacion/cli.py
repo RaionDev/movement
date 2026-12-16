@@ -22,7 +22,9 @@ def _parsear(argumentos: list[str] | None = None) -> argparse.Namespace:
     analizador.add_argument("--config", type=Path, help="Ruta del archivo YAML de configuracion")
     analizador.add_argument("--camara", type=int, help="Indice de la camara a usar")
     analizador.add_argument("--video", type=str, help="Archivo de video en lugar de la camara")
-    analizador.add_argument("--pesos", type=str, help="Pesos de YOLO-pose (por ej. yolo11s-pose.pt)")
+    analizador.add_argument(
+        "--pesos", type=str, help="Pesos de YOLO-pose (por ej. yolo11s-pose.pt)"
+    )
     analizador.add_argument("--dispositivo", type=str, help="cpu, cuda o cuda:0")
     analizador.add_argument(
         "--max-personas", type=int, help="Cantidad maxima de jugadores a considerar"

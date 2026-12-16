@@ -248,3 +248,19 @@ def test_perder_confianza_reinicia_solo_la_calibracion_pendiente() -> None:
 def test_tolerancia_debe_ser_positiva_y_finita(tolerancia: float) -> None:
     with pytest.raises(ValueError, match="tolerancia_movimiento"):
         CalibradorPersonas(UMBRALES, tolerancia_movimiento=tolerancia)
+
+
+def test_referencia_no_expone_la_base_mutable_y_se_borra_al_reiniciar():
+    calibrador = CalibradorPersonas(UMBRALES, muestras_arranque=2)
+    pose = construir_pose(centro_x=320)
+    assert calibrador.referencia(1) is None
+    calibrador.senal(1, pose)
+    assert calibrador.referencia(1) is None
+    calibrador.senal(1, pose)
+    referencia = calibrador.referencia(1)
+    assert referencia.x == pose.centro_hombros.x
+    assert referencia.y == pose.centro_hombros.y
+    calibrador.senal(1, construir_pose(centro_x=400))
+    assert calibrador.referencia(1) == referencia
+    calibrador.reiniciar()
+    assert calibrador.referencia(1) is None

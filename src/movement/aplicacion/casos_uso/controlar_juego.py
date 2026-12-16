@@ -60,16 +60,19 @@ class ControlarJuego:
             self._controlador.soltar_todo()
         return self._teclado_activo
 
-    def recalibrar(self) -> None:
-        """Vuelve a capturar la postura de referencia, con margen para colocarse.
+    def recalibrar(self, inmediata: bool = False) -> None:
+        """Vuelve a capturar la postura de referencia.
 
-        Mientras dura la cuenta atras la calibracion se reinicia en cada
-        fotograma y no se envian teclas: la referencia acaba capturandose con
-        la gente ya quieta, y no con el gesto de pulsar F9 a medias.
+        Con `inmediata=False` (F9) abre una cuenta atras para colocarse:
+        mientras dura, la calibracion se reinicia en cada fotograma y no se
+        envian teclas. Con `inmediata=True` (atajo corporal) la preparacion ya
+        se hizo antes de disparar, asi que se captura de inmediato.
         """
         self._procesador.reiniciar()
         self._controlador.soltar_todo()
-        self._fin_recalibracion = self._marca_actual + self._retraso_recalibracion
+        self._fin_recalibracion = (
+            None if inmediata else self._marca_actual + self._retraso_recalibracion
+        )
         if self._gestos_especiales is not None:
             self._gestos_especiales.reiniciar()
 
@@ -94,7 +97,6 @@ class ControlarJuego:
                 ahora = time.perf_counter()
                 marca = ahora - inicio
                 self._marca_actual = marca
-                espera = self._espera_recalibracion(marca)
 
                 fotograma = self._detector.analizar(imagen, indice, marca)
                 especial = (
@@ -102,7 +104,8 @@ class ControlarJuego:
                     if self._gestos_especiales is not None else ResultadoGestoEspecial()
                 )
                 if especial.recalibrar:
-                    self.recalibrar()
+                    self.recalibrar(inmediata=True)
+                espera = self._espera_recalibracion(marca)
                 if especial.bloquear:
                     # No calibrar con los brazos levantados ni interpretar el
                     # movimiento del torso durante un atajo como otra flecha.

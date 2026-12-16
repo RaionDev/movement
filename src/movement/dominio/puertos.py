@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Iterator
+from collections.abc import Iterator
+from typing import Any
 
 from .entidades import FotogramaAnalizado
 from .valores import Accion
@@ -22,7 +23,7 @@ class FuenteVideo(ABC):
     def cerrar(self) -> None:
         """Libera el dispositivo o archivo."""
 
-    def __enter__(self) -> "FuenteVideo":
+    def __enter__(self) -> FuenteVideo:
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -36,7 +37,7 @@ class DetectorPose(ABC):
     def analizar(self, imagen: Imagen, indice: int, marca_tiempo: float) -> FotogramaAnalizado:
         """Devuelve las personas detectadas con identidad estable entre fotogramas."""
 
-    def cerrar(self) -> None:  # pragma: no cover - opcional
+    def cerrar(self) -> None:  # noqa: B027  # pragma: no cover - opcional
         """Libera el modelo si la implementacion lo necesita."""
 
 

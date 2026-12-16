@@ -1,9 +1,9 @@
 """Entidades del dominio: puntos clave, poses y personas detectadas."""
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Iterable, Sequence
 
 
 class PuntoClave(IntEnum):
@@ -63,7 +63,7 @@ class Punto:
     def valido(self) -> bool:
         return self.confianza > 0.0
 
-    def medio_con(self, otro: "Punto") -> "Punto":
+    def medio_con(self, otro: Punto) -> Punto:
         return Punto(
             x=(self.x + otro.x) / 2.0,
             y=(self.y + otro.y) / 2.0,

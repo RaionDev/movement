@@ -7,7 +7,7 @@ from collections.abc import Sequence
 import cv2
 from PIL import Image
 
-from ..aplicacion.casos_uso.procesar_jugadores import ResultadoJugadores
+from ..aplicacion.casos_uso.procesar_jugadores import EstadoJugador, ResultadoJugadores
 from ..dominio.entidades import ESQUELETO, PersonaDetectada, PuntoClave
 from ..dominio.puertos import Imagen
 
@@ -50,7 +50,35 @@ class VistaPreviaJugadores:
             self._esqueleto(lienzo, persona, escala, color)
             if estado is not None:
                 self._rotulo(lienzo, persona, escala, color, f"J{estado.plaza + 1}")
+        for estado in resultado.estados:
+            color = self._colores[estado.plaza % len(self._colores)]
+            self._centro(lienzo, estado, escala, color)
         return Image.fromarray(cv2.cvtColor(lienzo, cv2.COLOR_BGR2RGB))
+
+    @staticmethod
+    def _centro(lienzo, estado: EstadoJugador, escala: float, color) -> None:
+        referencia = estado.referencia
+        if referencia is None:
+            return
+        alto, ancho = lienzo.shape[:2]
+        x = max(0, min(ancho - 1, round(referencia.x * escala)))
+        y = max(0, min(alto - 1, round(referencia.y * escala)))
+        # La línea queda anclada a la calibración, nunca al esqueleto que se mueve.
+        for inicio in range(0, alto - 12, 8):
+            cv2.line(lienzo, (x, inicio), (x, min(inicio + 4, alto - 12)), color, 1)
+        cv2.drawMarker(lienzo, (x, y), (0, 0, 0), cv2.MARKER_CROSS, 11, 3)
+        cv2.drawMarker(lienzo, (x, y), color, cv2.MARKER_CROSS, 9, 1)
+        texto = f"J{estado.plaza + 1}:0"
+        sitio = (max(0, min(ancho - 32, x - 16)), alto - 3)
+        cv2.putText(lienzo, texto, sitio, cv2.FONT_HERSHEY_SIMPLEX, 0.3, (0, 0, 0), 3)
+        cv2.putText(lienzo, texto, sitio, cv2.FONT_HERSHEY_SIMPLEX, 0.3, color, 1)
+        if estado.persona is not None:
+            hombros = estado.persona.pose.centro_hombros
+            if hombros.confianza >= _CONFIANZA_DIBUJO:
+                actual = max(0, min(ancho - 1, round(hombros.x * escala)))
+                cv2.line(lienzo, (x, y), (actual, y), color, 1)
+                cv2.circle(lienzo, (actual, y), 3, (0, 0, 0), -1)
+                cv2.circle(lienzo, (actual, y), 2, (255, 255, 255), -1)
 
     @staticmethod
     def _esqueleto(lienzo, persona: PersonaDetectada, escala: float, color) -> None:

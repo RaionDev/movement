@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Movement · Carrera 3D</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="lienzo3d"></canvas>
+
+    <header id="cabecera">
+      <div class="cab-izq">
+        <span class="marca">M O V E M E N T · 3 D</span>
+        <div class="tramo-linea">
+          <span id="tramo-actual">Bosque</span>
+          <span id="tramo-sig">→ campo</span>
+        </div>
+      </div>
+
+      <div id="cam-caja" class="oculto">
+        <img id="cam-img" alt="Cámara">
+        <span id="cam-texto">Abriendo cámara…</span>
+      </div>
+
+      <div class="cab-der">
+        <div class="cab-meta">
+          <span id="estado-tanda">INSCRIPCIÓN</span>
+          <span id="reloj-carrera">60 s</span>
+        </div>
+        <div class="cab-botones">
+          <button id="btn-menu" class="btn-sec" title="Menú (R)">Menú</button>
+          <button id="btn-salir" class="btn-sec btn-peligro" title="Cerrar servidor">Salir</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="progreso-barra">
+      <div id="progreso-relleno"></div>
+      <span class="marca-bioma" style="left: 40%"></span>
+      <span class="marca-bioma" style="left: 76%"></span>
+    </div>
+
+    <div id="pistas-hud"></div>
+
+    <div id="cuenta-overlay" class="oculto">
+      <div id="cuenta-aviso"></div>
+      <div id="cuenta-numero"></div>
+    </div>
+
+    <div id="aviso-flotante" class="oculto"></div>
+
+    <!-- Menú de inscripción -->
+    <section id="menu-panel" class="modal">
+      <h1>Organiza la carrera 3D</h1>
+      <p class="sub">Escribe cuántos participan · Eliminatorias: el mejor de cada carrera pasa de ronda</p>
+      <div class="fila-opciones">
+        <label>Participantes
+          <input id="inp-cantidad" type="number" min="1" max="64" value="3">
+        </label>
+        <button id="btn-aplicar" class="btn-sec">Aplicar</button>
+        <label>Por carrera
+          <select id="sel-por-tanda">
+            <option value="1">1 (Contrarreloj)</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+          </select>
+        </label>
+        <button id="btn-historico" class="btn-sec" title="Ver récord de jugadores guardados">🏆 Histórico</button>
+      </div>
+
+      <div id="lista-participantes"></div>
+
+      <div class="paginacion">
+        <button id="btn-pag-ant" class="btn-sec">← Anterior</button>
+        <span id="lbl-pagina">Página 1 de 1</span>
+        <button id="btn-pag-sig" class="btn-sec">Siguiente →</button>
+      </div>
+
+      <p id="msg-menu" class="mensaje"></p>
+      <button id="btn-comenzar" class="btn-pri">COMENZAR TORNEO →</button>
+      <p class="pie-nota">Mismo recorrido para todas las carreras · Gráficos 3D WebGL2 acelerados por GPU</p>
+    </section>
+
+    <!-- Galería modal de los 18 avatares (con Dash) -->
+    <section id="galeria-panel" class="modal oculto">
+      <h2 id="galeria-titulo">Elige personaje</h2>
+      <div id="galeria-rejilla"></div>
+      <button id="btn-galeria-cerrar" class="btn-sec">Cancelar (Esc)</button>
+    </section>
+
+    <!-- Modal histórico de récords guardados -->
+    <section id="historico-panel" class="modal oculto">
+      <h2>Histórico de jugadores</h2>
+      <div class="fila-opciones">
+        <label>Modalidad
+          <select id="sel-hist-mod">
+            <option value="todas">Todas</option>
+            <option value="camara">Cámara</option>
+            <option value="teclado">Teclado</option>
+            <option value="video">Vídeo</option>
+          </select>
+        </label>
+      </div>
+      <div id="historico-lista"></div>
+      <button id="btn-historico-cerrar" class="btn-sec">Cerrar (Esc)</button>
+    </section>
+
+    <!-- Cartel de espera antes de cada tanda -->
+    <section id="espera-panel" class="modal oculto">
+      <h2 id="espera-titulo">Ronda 1</h2>
+      <p id="espera-ind" class="sub"></p>
+      <div id="espera-jugadores"></div>
+      <button id="btn-empezar-tanda" class="btn-pri">EMPEZAR →</button>
+      <p class="pie-nota">o pulsa ENTER</p>
+    </section>
+
+    <!-- Cartel de pausa / resultado / podio -->
+    <section id="cartel-panel" class="modal oculto">
+      <h2 id="cartel-titulo"></h2>
+      <div id="cartel-filas"></div>
+      <p id="cartel-detalle" class="sub"></p>
+      <div id="cartel-acciones">
+        <button id="btn-cartel-continuar" class="btn-pri oculto">Continuar (Enter)</button>
+        <button id="btn-cartel-repetir" class="btn-sec oculto">↻ Repetir carrera (V)</button>
+        <button id="btn-cartel-menu" class="btn-sec oculto">Menú (R)</button>
+      </div>
+      <p id="cartel-pie" class="pie-nota"></p>
+    </section>
+
+    <div id="cerrado-overlay" class="oculto">
+      <div class="modal cerrado-caja">
+        <h2>Sesión finalizada</h2>
+        <p class="sub">El servidor local se detuvo. Ya puedes cerrar esta pestaña.</p>
+      </div>
+    </div>
+
+    <footer id="pie-ayuda">
+      <span>En un carril: esquiva · Bajo y a lo ancho: salta · Viga en alto: agáchate</span>
+      <span>+10 superar · −20 chocar · +5 moneda · P pausa · V repetir · R menú · F9 recalibrar</span>
+    </footer>
+  </div>
+
+  <script src="/motor3d.js"></script>
+  <script src="/modelos3d.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

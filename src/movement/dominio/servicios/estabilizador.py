@@ -1,7 +1,7 @@
 """Estabiliza la accion en el tiempo para evitar entradas erraticas."""
 from __future__ import annotations
 
-from typing import Mapping
+from collections.abc import Mapping
 
 from ..valores import Accion
 

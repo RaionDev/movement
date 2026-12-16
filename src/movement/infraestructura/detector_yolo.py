@@ -8,20 +8,18 @@ from ..dominio.puertos import DetectorPose, Imagen
 _TOTAL_PUNTOS = len(PuntoClave)
 
 
-def _dejar_un_nucleo_libre() -> None:
-    """En CPU el modelo usa todos los núcleos y deja sin ninguno a la ventana.
+def _limitar_hilos_cpu() -> None:
+    """Limita el paralelismo del modelo para no saturar la ventana y el sistema.
 
-    El juego dibuja en el hilo principal: con todos los núcleos ocupados por la
-    inferencia, la ventana se atascaba a ratos aunque el análisis fuera fluido.
-    Un núcleo menos apenas se nota en los fps del modelo.
+    Reservar solo un hilo lógico dejaba casi toda la CPU ocupada en equipos
+    grandes. El límite conserva margen para dibujar; no reserva núcleos físicos.
     """
     import os
 
     import torch
 
     nucleos = os.cpu_count() or 2
-    if nucleos > 2:
-        torch.set_num_threads(nucleos - 1)
+    torch.set_num_threads(max(1, min(4, nucleos // 2)))
 
 
 class DetectorYoloPose(DetectorPose):
@@ -39,7 +37,7 @@ class DetectorYoloPose(DetectorPose):
         if configuracion.dispositivo:
             self._modelo.to(configuracion.dispositivo)
         if not str(configuracion.dispositivo or "cpu").startswith("cuda"):
-            _dejar_un_nucleo_libre()
+            _limitar_hilos_cpu()
 
     def analizar(self, imagen: Imagen, indice: int, marca_tiempo: float) -> FotogramaAnalizado:
         cfg = self._configuracion

@@ -31,6 +31,10 @@ class ConfiguracionCamara:
     camara, que es lo normal en CPU.
     """
 
+    def __post_init__(self) -> None:
+        if self.ancho <= 0 or self.alto <= 0 or self.fps <= 0:
+            raise ValueError("Las dimensiones y los fps de la camara deben ser positivos")
+
 
 @dataclass(frozen=True)
 class ConfiguracionModelo:
@@ -42,6 +46,16 @@ class ConfiguracionModelo:
     rastreador: str = "bytetrack.yaml"
     tamano_entrada: int = 640
     verbose: bool = False
+
+    def __post_init__(self) -> None:
+        if not isfinite(self.confianza_minima) or not 0.0 < self.confianza_minima <= 1.0:
+            raise ValueError("confianza_minima del modelo debe estar en (0, 1]")
+        if not isfinite(self.iou) or not 0.0 < self.iou <= 1.0:
+            raise ValueError("iou debe estar en (0, 1]")
+        if self.max_personas < 1:
+            raise ValueError("max_personas del modelo debe ser al menos 1")
+        if self.tamano_entrada <= 0:
+            raise ValueError("tamano_entrada debe ser positivo")
 
 
 @dataclass(frozen=True)
@@ -70,6 +84,14 @@ class ConfiguracionTeclado:
             Accion.ESPACIO.value: "space",
         }
     )
+
+    def __post_init__(self) -> None:
+        if self.modo not in ("pulso", "sostenido"):
+            raise ValueError(f"Modo de teclado desconocido: '{self.modo}'")
+        for nombre in ("duracion_pulso", "retraso_inicio", "retraso_recalibracion"):
+            valor = getattr(self, nombre)
+            if not isfinite(valor) or valor < 0:
+                raise ValueError(f"{nombre} debe ser finito y no negativo")
 
 
 @dataclass(frozen=True)
@@ -124,6 +146,20 @@ class ConfiguracionEstabilidad:
     pero mucho mas breve.
     """
 
+    def __post_init__(self) -> None:
+        if self.fotogramas_confirmacion < 1:
+            raise ValueError("fotogramas_confirmacion debe ser al menos 1")
+        for nombre in (
+            "enfriamiento_segundos",
+            "enfriamiento_entre_acciones",
+            "enfriamiento_lateral",
+            "recuperacion_gesto",
+            "retardo_agacharse",
+        ):
+            valor = getattr(self, nombre)
+            if not isfinite(valor) or valor < 0:
+                raise ValueError(f"{nombre} debe ser finito y no negativo")
+
 
 @dataclass(frozen=True)
 class ConfiguracionApp:
@@ -147,6 +183,10 @@ class ConfiguracionApp:
     ventana_siempre_encima: bool = True
     """Mantiene la vista previa sobre el juego sin robarle el foco."""
 
+    def __post_init__(self) -> None:
+        if self.modo_lateral not in ("carriles", "gestos"):
+            raise ValueError(f"modo_lateral desconocido: '{self.modo_lateral}'")
+
 
 @dataclass(frozen=True)
 class ResultadoFotograma:
@@ -158,6 +198,16 @@ class ResultadoFotograma:
     """Acciones a emitir ahora, en orden. Puede haber una de cada canal."""
 
     carril_personaje: ZonaLateral | None = None
+
+    zona_jugador: ZonaLateral = ZonaLateral.CENTRO
+    """Donde esta el jugador, sin pasos ni enfriamientos de por medio.
+
+    Se congela mientras hay un gesto vertical y durante la recuperacion, igual
+    que el canal lateral. Un juego propio que mueve al corredor directamente al
+    carril (la carrera) la usa en vez de `carril_personaje`, que avanza un paso
+    cada vez con su enfriamiento porque esta pensado para teclear en un juego
+    externo.
+    """
 
     gesto_vigente: Accion = Accion.NINGUNA
     """Gesto vertical que sigue en curso, aunque su tecla ya se emitiera antes.

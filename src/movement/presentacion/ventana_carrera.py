@@ -5,17 +5,19 @@ from __future__ import annotations
 import math
 import tkinter as tk
 from collections.abc import Callable
-from pathlib import Path
 from time import perf_counter
 from tkinter import font as tkfont
 from tkinter import ttk
 
 from PIL import ImageTk
 
+from ..aplicacion.casos_uso.guardar_jugadores import GuardarJugadores
 from ..aplicacion.casos_uso.seguir_jugadores import InstantaneaJugadores, SeguirJugadores
 from ..dominio.servicios.carrera import AnunciadorLider, Carrera
 from ..dominio.servicios.torneo import Participante, Torneo
 from ..dominio.valores import Accion
+from ..entorno import archivo_registro_carrera
+from .brazos_camara import leer_brazos
 from .entorno_natural import radio_arbol, tamano_fondo
 from .escenario_carrera import DURACION_LLEGADA, EscenarioCarrera
 from .lienzo_reciclado import LienzoReciclado
@@ -25,9 +27,10 @@ from .personajes_carrera import (
     dibujar_retrato,
     pose_celebracion,
 )
-from .perspectiva import BIOMAS, MARCAS_BIOMA, Perspectiva, bioma, paso_fondo
+from .perspectiva import MARCAS_BIOMA, Perspectiva, bioma, paso_fondo
 from .pintor_entorno import PintorEntorno
-from .rendimiento_carrera import RegistroRendimiento
+from .rendimiento_carrera import ProtectorFluidez, RegistroRendimiento
+from .temas_carrera import NOMBRES_TRAMOS, tema_ronda
 
 COLORES = ("#50edbe", "#8ba6ff", "#ffca70")
 CONTROLES = (
@@ -87,11 +90,18 @@ class VentanaCarrera:
         crear_carrera: Callable[..., Carrera],
         jugadores: int = 3,
         control: SeguirJugadores | None = None,
+        registros: GuardarJugadores | None = None,
+        modalidad: str = "teclado",
     ) -> None:
+        self._registros = registros
+        self._modalidad = modalidad
+        self._marcas_tanda = {}
         self._control = control
         self._camara = InstantaneaJugadores()
+        self._brazos_camara = {}
+        self._numero_brazos = -1
         self._vista_camara = None
-        self._numero_vista = -1
+        self._ultima_vista: object | None = None
         self._aviso = ("", 0.0)
         self._duracion_presentacion = PRESENTACION_CAMARA if control else PRESENTACION_TECLADO
         self._crear_carrera = crear_carrera
@@ -114,6 +124,7 @@ class VentanaCarrera:
         self._ventana.bind("<FocusOut>", self._perder_foco)
         self._ultimo = perf_counter()
         self._rendimiento = RegistroRendimiento()
+        self._fluidez = ProtectorFluidez()
         self._torneo = None
         self._registrada = False
         self._presentacion = 0.0
@@ -200,6 +211,8 @@ class VentanaCarrera:
         ).pack(side="left", padx=6)
         self._filas_participantes = []
         self._nombres, self._avatares, self._etiquetas, self._vistas_avatar = [], [], [], []
+        self._selectores_nombre = []
+        self._etiquetas_marca = []
         self._botones_avatar = []
         self._galeria = None
         self._fila_galeria = 0
@@ -225,9 +238,18 @@ class VentanaCarrera:
             vista.bind("<Button-1>", lambda e, fila=i: self._abrir_galeria(fila))
             nombre = tk.StringVar()
             avatar = tk.StringVar()
-            tk.Entry(fila, textvariable=nombre, width=18, font=("Segoe UI", 12)).pack(
-                side="left", padx=6
-            )
+            perfil = tk.Frame(fila, bg="#142c29")
+            perfil.pack(side="left", padx=6)
+            selector = ttk.Combobox(perfil, textvariable=nombre, width=18,
+                                    font=("Segoe UI", 12))
+            selector.pack()
+            selector.bind("<<ComboboxSelected>>", lambda e, fila=i: self._cargar_jugador(fila))
+            etiqueta_marca = tk.Label(perfil, bg="#142c29", fg="#ffd36b",
+                                      font=("Segoe UI", 9))
+            etiqueta_marca.pack()
+            self._selectores_nombre.append(selector)
+            self._etiquetas_marca.append(etiqueta_marca)
+            nombre.trace_add("write", lambda *args, fila=i: self._mostrar_marca(fila))
             boton = tk.Button(
                 fila,
                 width=13,
@@ -286,7 +308,52 @@ class VentanaCarrera:
             font=("Segoe UI", 10),
         ).pack(pady=(10, 0))
         self._elegir_jugadores(self._jugadores)
+        self._actualizar_perfiles()
         self._menu.place(relx=0.5, rely=0.5, anchor="center")
+
+    def _actualizar_perfiles(self) -> None:
+        nombres = sorted({m.nombre for m in self._registros.marcas}, key=str.casefold) if (
+            self._registros) else []
+        for fila, selector in enumerate(self._selectores_nombre):
+            selector.configure(values=nombres)
+            self._mostrar_marca(fila)
+        if self._registros and self._registros.error:
+            self._seleccion_menu.set(self._registros.error)
+
+    def _mostrar_marca(self, fila: int) -> None:
+        if fila >= len(self._nombres):
+            return
+        marca = self._registros.buscar(self._nombres[fila].get(), self._modalidad) if (
+            self._registros) else None
+        texto = "Sin carreras · " + self._modalidad
+        if marca and marca.puntos is not None:
+            texto = (f"Récord {marca.puntos} · {marca.carreras} carreras\n"
+                     f"Racha {marca.racha} · Monedas {marca.monedas}")
+        self._etiquetas_marca[fila].configure(text=texto)
+
+    def _cargar_jugador(self, fila: int) -> None:
+        if not self._registros:
+            return
+        nombre = self._nombres[fila].get()
+        marca = self._registros.buscar(nombre, self._modalidad)
+        if marca is None:
+            marca = next((m for m in self._registros.marcas if m.nombre == nombre), None)
+        if marca:
+            avatar = NOMBRES_AVATARES[marca.avatar]
+            if avatar not in self._ocupados(fila):
+                self._avatares[fila].set(avatar)
+                self._actualizar_avatar(fila)
+            else:
+                self._seleccion_menu.set("Su avatar está ocupado; elige otro para esta carrera.")
+        self._mostrar_marca(fila)
+
+    def _guardar_resultados(self) -> None:
+        if not self._registros:
+            return
+        self._marcas_tanda = self._registros.registrar([
+            (p, c.puntos, c.monedas, c.mejor_racha)
+            for p, c in zip(self._participantes_tanda, self._carrera.corredores, strict=True)
+        ], self._modalidad)
 
     def _actualizar_avatar(self, fila: int) -> None:
         vista = self._vistas_avatar[fila]
@@ -308,7 +375,7 @@ class VentanaCarrera:
         self._galeria.lift()
 
     def _crear_galeria(self) -> None:
-        """Las once cabezas a la vista; se crea una vez y se reutiliza."""
+        """Los dieciocho avatares a la vista; se crea una vez y se reutiliza."""
         fondo, celda_fondo = "#10241f", "#1d3a34"
         galeria = tk.Frame(
             self._ventana,
@@ -513,6 +580,8 @@ class VentanaCarrera:
         except ValueError as error:
             self._seleccion_menu.set(str(error))
             return
+        if self._registros:
+            self._registros.inscribir(participantes, self._modalidad)
         self._menu.place_forget()
         self._ventana.focus_set()
         self._preparar_tanda()
@@ -520,6 +589,9 @@ class VentanaCarrera:
     def _preparar_tanda(self) -> None:
         """Muestra quién es J1, J2 y J3 y espera a que alguien pulse Empezar."""
         torneo = self._torneo
+        self._marcas_tanda = {}
+        self._fluidez = ProtectorFluidez()
+        self._pintor.elegir_tema(tema_ronda(torneo.nombre_ronda))
         self._titulo_tanda = _etiqueta_tanda(torneo)
         self._ganador_tanda = None
         self._esperando = True
@@ -579,6 +651,7 @@ class VentanaCarrera:
         self._colocar(self._boton_empezar, None)
         self._colocar(self._boton_repetir, None)
         self._elegir_jugadores(self._cantidad_inscritos)
+        self._actualizar_perfiles()
         self._menu.place(relx=0.5, rely=0.5, anchor="center")
 
     def ejecutar(self) -> None:
@@ -591,8 +664,9 @@ class VentanaCarrera:
             if self._control is not None:
                 self._control.detener()
             self._pintor.cerrar()
-            ruta = Path(__file__).resolve().parents[3] / "rendimiento_carrera.log"
+            ruta = archivo_registro_carrera()
             try:
+                ruta.parent.mkdir(parents=True, exist_ok=True)
                 self._rendimiento.guardar(ruta)
             except OSError:
                 pass
@@ -609,6 +683,8 @@ class VentanaCarrera:
         self._pulsadas.add(tecla)
         if tecla == "Escape" and self._galeria_abierta():
             self._cerrar_galeria()
+        elif self._galeria_abierta():
+            return
         elif tecla == "Escape":
             self._ventana.destroy()
         elif tecla == "F9" and self._control is not None:
@@ -665,10 +741,28 @@ class VentanaCarrera:
         intervalo = ahora - self._ultimo
         transcurrido = min(PASO_MAXIMO, intervalo)
         self._ultimo = ahora
-        self._paso_animacion = transcurrido
         if self._control is not None:
             self._leer_camara()
-        if self._iniciada and not self._carrera.pausada and not self._esperando:
+        if self._iniciada and not self._esperando and not self._carrera.terminada:
+            inicio = self._camara.inicio_analisis
+            atrasada = (self._control is not None and self._camara.fase == "activa"
+                        and (inicio is None or ahora - inicio > 0.75))
+            motivo_anterior = self._fluidez.motivo
+            transcurrido = self._fluidez.paso(intervalo, atrasada)
+            if self._fluidez.motivo and self._fluidez.motivo != motivo_anterior:
+                self._rendimiento.proteccion(
+                    self._carrera.duracion - self._carrera.tiempo, self._fluidez.motivo
+                )
+            if self._fluidez.motivo:
+                self._aviso = (self._fluidez.motivo + " · carrera detenida", ahora + 0.4)
+                self._pulsadas.clear()
+        self._paso_animacion = transcurrido
+        if self._acepta_entradas():
+            for plaza, accion in self._camara.gestos:
+                if plaza < self._jugadores:
+                    self._carrera.actuar(plaza, accion)
+        if (self._iniciada and not self._carrera.pausada and not self._esperando
+                and not self._fluidez.motivo):
             if self._presentacion < self._duracion_presentacion:
                 self._presentacion = min(
                     self._duracion_presentacion, self._presentacion + transcurrido
@@ -690,6 +784,7 @@ class VentanaCarrera:
             if self._carrera.terminada and not self._registrada and self._torneo:
                 self._ganador_tanda = self._torneo.registrar(self._carrera)
                 self._registrada = True
+                self._guardar_resultados()
         self._dibujar()
         # Tk repinta el lienzo después, cuando queda ocioso. Forzarlo aquí hace
         # que su coste cuente al calcular la espera: sin esto cada fotograma
@@ -720,18 +815,20 @@ class VentanaCarrera:
             and self._presentacion >= self._duracion_presentacion
             and not self._carrera.pausada
             and not self._carrera.terminada
+            and not self._fluidez.motivo
         )
 
     def _leer_camara(self) -> None:
         self._camara = self._control.tomar()
-        if self._camara.vista is not None and self._camara.numero != self._numero_vista:
-            self._numero_vista = self._camara.numero
+        if self._camara.numero != self._numero_brazos:
+            self._numero_brazos = self._camara.numero
+            self._brazos_camara = {
+                e.plaza: leer_brazos(e.persona.pose) for e in self._camara.estados
+                if e.presente and e.persona is not None
+            }
+        if self._camara.vista is not None and self._camara.vista is not self._ultima_vista:
+            self._ultima_vista = self._camara.vista
             self._vista_camara = ImageTk.PhotoImage(self._camara.vista, master=self._ventana)
-        if not self._acepta_entradas():
-            return
-        for plaza, accion in self._camara.gestos:
-            if plaza < self._jugadores:
-                self._carrera.actuar(plaza, accion)
 
     def _sostener_entradas(self) -> None:
         """Lo que depende de mantener una postura o una tecla, en cada fotograma."""
@@ -746,9 +843,12 @@ class VentanaCarrera:
             if estado.carril is None:
                 continue
             carril = self._carrera.corredores[estado.plaza].carril
-            if estado.carril != carril:
+            for _ in range(2):
+                if estado.carril == carril:
+                    break
                 accion = Accion.DERECHA if estado.carril > carril else Accion.IZQUIERDA
                 self._carrera.actuar(estado.plaza, accion)
+                carril = self._carrera.corredores[estado.plaza].carril
 
     def _recalibrar_camara(self) -> None:
         self._control.recalibrar()
@@ -774,10 +874,13 @@ class VentanaCarrera:
         alto = max(660, lienzo.winfo_height())
         progreso = self._carrera.tiempo / self._carrera.duracion
         actual = bioma(progreso)
+        nombres_tramos = NOMBRES_TRAMOS[self._pintor.tema]
         self._texto(30, 30, "M O V E M E N T", 12, "#50edbe")
-        self._texto(30, 69, BIOMAS[actual], 28)
-        siguiente = BIOMAS[actual + 1].lower() if actual < len(BIOMAS) - 1 else "meta"
-        self._texto(36 + self._ancho_titulo(BIOMAS[actual]), 76, f"→ {siguiente}", 11, "#8495af")
+        self._texto(30, 69, nombres_tramos[actual], 28)
+        siguiente = (nombres_tramos[actual + 1].lower()
+                     if actual < len(nombres_tramos) - 1 else "meta")
+        self._texto(36 + self._ancho_titulo(nombres_tramos[actual]), 76,
+                    f"→ {siguiente}", 11, "#8495af")
         modo = "CÁMARA" if self._control else "TECLADO LOCAL"
         estado = f"INSCRIPCIÓN  /  {modo}"
         if self._iniciada and self._torneo:
@@ -812,7 +915,7 @@ class VentanaCarrera:
         self._texto(
             30,
             alto - 32,
-            "+10 al superar  ·  −20 al chocar  ·  El mejor de cada carrera pasa de ronda",
+            "+10 al superar  ·  −20 al chocar  ·  +5 por moneda  ·  Pasa de ronda el mejor",
             10,
             "#8495af",
         )
@@ -906,7 +1009,8 @@ class VentanaCarrera:
         """Resultado de la tanda recién corrida y quién pasa de ronda."""
         torneo = self._torneo
         filas = [
-            (f"{puesto}.  {r.participante.nombre}", f"{r.puntos} pts")
+            (f"{puesto}.  {r.participante.nombre}",
+             f"{r.puntos} pts · {self._marcas_tanda.get(r.participante.nombre, '')}")
             for puesto, r in enumerate(torneo.ultima_tanda, start=1)
         ]
         if self._ganador_tanda is not None:
@@ -914,6 +1018,8 @@ class VentanaCarrera:
             detalle += _etiqueta_tanda(torneo)
         else:
             detalle = "Siguiente: " + " · ".join(p.nombre for p in torneo.tanda)
+        if self._registros and self._registros.error:
+            detalle = self._registros.error
         self._cartel(
             ancho, alto, self._titulo_tanda, detalle,
             "ENTER para continuar   /   V repetir   /   R menú", filas,
@@ -968,6 +1074,11 @@ class VentanaCarrera:
                 tamano=1.5,
                 celebracion=pose.estilo,
             )
+        for fila, (nombre, aviso) in enumerate(self._marcas_tanda.items()):
+            self._texto(ancho / 2, 195 + fila * 18, f"{nombre}: {aviso}",
+                        10, "#ffd36b", "center")
+        if self._registros and self._registros.error:
+            self._texto(ancho / 2, 250, self._registros.error, 10, "#ff9b8a", "center")
         resto = torneo.clasificacion[3:9]
         lista = "   ·   ".join(
             f"{puesto}. {r.participante.nombre}" for puesto, r in enumerate(resto, start=4)
@@ -993,7 +1104,7 @@ class VentanaCarrera:
             lienzo.create_image(centro, 54, image=self._vista_camara)
         fase = self._camara.fase
         if fase == "activa":
-            texto, tono = f"{self._camara.fps:4.1f} fps", "#8495af"
+            texto, tono = "0: tu centro · punto blanco: tú", "#b4c4d9"
         elif fase == "error":
             texto, tono = self._camara.error[:60], "#ff9b8a"
         else:
@@ -1025,12 +1136,18 @@ class VentanaCarrera:
         if self._control is None:
             self._texto(x + 16, 179, CONTROLES[indice], 10, "#a8b9ce")
         else:
-            texto, tono = _ESTADO_CAMARA[self._estado_camara(indice)]
+            estado_camara = self._estado_camara(indice)
+            texto, tono = _ESTADO_CAMARA[estado_camara]
+            if estado_camara == "lista":
+                carril = self._camara.estados[indice].carril
+                if carril is not None:
+                    texto = "Cámara: " + ("izquierda", "centro", "derecha")[carril]
             self._texto(x + 16, 179, texto, 10, tono)
         self._texto(
             x + 16,
             199,
-            f"Superados {corredor.aciertos}  /  Choques {corredor.choques}",
+            f"Superados {corredor.aciertos}  /  Choques {corredor.choques}  /  "
+            f"Monedas {corredor.monedas}",
             9,
             "#8495af",
         )
@@ -1045,6 +1162,10 @@ class VentanaCarrera:
             color,
             paso,
             avatar=self._participantes_tanda[indice].avatar,
+            brazos=(self._brazos_camara.get(indice)
+                    if self._control is not None and self._camara.fase == "activa"
+                    and self._camara.inicio_analisis is not None
+                    and perf_counter() - self._camara.inicio_analisis < 0.75 else None),
             # La animación de saludo dura 3 s; con cámara se estira a la presentación.
             presentacion=(
                 self._presentacion * PRESENTACION_TECLADO / self._duracion_presentacion
@@ -1079,7 +1200,7 @@ class VentanaCarrera:
     ) -> None:
         filas = filas or []
         centro, medio = ancho / 2, alto / 2
-        extra = 30 * len(filas)
+        extra = 50 * len(filas)
         self._lienzo.create_rectangle(
             centro - 340,
             medio - 90 - extra / 2,
@@ -1093,10 +1214,10 @@ class VentanaCarrera:
         self._texto(centro, arriba - 42, titulo, 24, ancla="center")
         medallas = ("#ffd36b", "#d6dde8", "#e0a46b")
         for numero, (nombre, puntos) in enumerate(filas):
-            y = arriba + 2 + numero * 30
+            y = arriba + 2 + numero * 50
             tono = medallas[numero] if numero < len(medallas) else "#b4c4d9"
-            self._texto(centro - 170, y, nombre, 14, tono)
-            self._texto(centro + 170, y, puntos, 14, tono, "e")
+            self._texto(centro, y, nombre, 14, tono, "center")
+            self._texto(centro, y + 20, puntos, 11, tono, "center")
         self._texto(centro, arriba + extra + 5, detalle, 13, "#b4c4d9", "center")
         self._texto(centro, arriba + extra + 48, pie, 12, "#50edbe", "center")
         self._colocar(self._boton_repetir, (centro, medio + 90 + extra / 2 + 30))

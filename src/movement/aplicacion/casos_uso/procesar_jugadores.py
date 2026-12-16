@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from ...dominio.entidades import FotogramaAnalizado, PersonaDetectada
+from ...dominio.entidades import FotogramaAnalizado, PersonaDetectada, Punto
 from ...dominio.servicios.plazas import AsignadorPlazas
 from ...dominio.valores import Accion
 from .procesar_fotograma import ProcesarFotograma
@@ -27,6 +27,8 @@ class EstadoJugador:
     """Gesto vertical en curso, para sostener el agacharse mientras dure."""
 
     persona: PersonaDetectada | None = None
+    referencia: Punto | None = None
+    """Centro de hombros calibrado, en píxeles de la imagen en espejo."""
 
 
 @dataclass(frozen=True)
@@ -80,7 +82,7 @@ class ProcesarJugadores:
                 # No se llama al procesador: con un fotograma vacío olvidaría la
                 # calibración, y el detector pierde a alguien a menudo con tres
                 # personas en imagen.
-                estados.append(EstadoJugador(plaza))
+                estados.append(EstadoJugador(plaza, referencia=procesador.referencia(0)))
                 continue
             if plaza in asignacion.nuevas:
                 procesador.reiniciar()
@@ -90,7 +92,10 @@ class ProcesarJugadores:
             resultado = procesador.ejecutar(replace(fotograma, personas=[propia]))
             calibrado = bool(resultado.lecturas) and resultado.lecturas[0].calibrada
             gestos.extend((plaza, a) for a in resultado.acciones if a in _VERTICALES)
-            carril = resultado.carril_personaje
+            # La zona del jugador, no el carril del seguidor: este avanza un
+            # paso cada vez con `enfriamiento_lateral` entre pasos, y cruzar
+            # dos carriles llegaba tarde. El corredor va directo a la zona.
+            carril = resultado.zona_jugador
             estados.append(
                 EstadoJugador(
                     plaza,
@@ -101,6 +106,7 @@ class ProcesarJugadores:
                     carril=int(carril) + 1 if calibrado and carril is not None else None,
                     gesto=resultado.gesto_vigente,
                     persona=persona,
+                    referencia=procesador.referencia(0),
                 )
             )
         return ResultadoJugadores(tuple(estados), tuple(gestos), fotograma)

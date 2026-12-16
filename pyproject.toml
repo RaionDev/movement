@@ -8,15 +8,38 @@ version = "0.1.0"
 description = "Control de Subway Surfers mediante deteccion de pose con YOLO-pose"
 requires-python = ">=3.10"
 readme = "README.md"
+dependencies = [
+    "ultralytics>=8.3.0,<9.0.0",
+    "opencv-python>=4.10.0",
+    "numpy>=1.26,<3.0",
+    "pillow>=10.0",
+    "PyYAML>=6.0",
+    "pydirectinput>=1.0.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
 
 [project.scripts]
 movement = "movement.presentacion.cli:main"
+movement-carrera = "movement.presentacion.cli_carrera:main"
+movement-iniciar = "movement.presentacion.lanzador:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"movement.presentacion" = ["recursos/*.png", "recursos/*.txt", "recursos/*.md"]
+"movement.presentacion" = [
+    "recursos/*.png",
+    "recursos/*.txt",
+    "recursos/*.md",
+    "web3d/*.html",
+    "web3d/*.css",
+    "web3d/*.js",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

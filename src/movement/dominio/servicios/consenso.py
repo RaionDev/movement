@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from statistics import fmean
-from typing import Sequence, TypeVar
+from typing import TypeVar
 
 from ..valores import Accion, ConfiguracionConsenso, SenalMovimiento, ZonaLateral
 from .interprete import InterpreteGestos
@@ -84,7 +85,9 @@ class EstrategiaConsenso(ABC):
 
     @staticmethod
     def _validas(lecturas: Sequence[LecturaPersona]) -> list[LecturaPersona]:
-        return [lectura for lectura in lecturas if lectura.senal.valida]
+        return [
+            lectura for lectura in lecturas if lectura.senal.valida and lectura.calibrada
+        ]
 
 
 class EstrategiaIndividual(EstrategiaConsenso):
@@ -135,12 +138,14 @@ class EstrategiaPromedio(EstrategiaConsenso):
             return ResultadoConsenso(estrategia=self.nombre)
 
         combinada = SenalMovimiento(
-            desplazamiento_x=fmean(l.senal.desplazamiento_x for l in validas),
-            componente_posicion=fmean(l.senal.componente_posicion for l in validas),
-            componente_inclinacion=fmean(l.senal.componente_inclinacion for l in validas),
-            desplazamiento_y=fmean(l.senal.desplazamiento_y for l in validas),
-            compresion_torso=fmean(l.senal.compresion_torso for l in validas),
-            confianza=fmean(l.senal.confianza for l in validas),
+            desplazamiento_x=fmean(lectura.senal.desplazamiento_x for lectura in validas),
+            componente_posicion=fmean(lectura.senal.componente_posicion for lectura in validas),
+            componente_inclinacion=fmean(
+                lectura.senal.componente_inclinacion for lectura in validas
+            ),
+            desplazamiento_y=fmean(lectura.senal.desplazamiento_y for lectura in validas),
+            compresion_torso=fmean(lectura.senal.compresion_torso for lectura in validas),
+            confianza=fmean(lectura.senal.confianza for lectura in validas),
         )
         return ResultadoConsenso(
             zona=self._interprete.interpretar_zona(combinada, zona_previa),
@@ -197,6 +202,9 @@ class EstrategiaMayoria(EstrategiaConsenso):
         if not votos:
             return por_defecto
         ganadora, puntaje = max(votos.items(), key=lambda par: par[1])
+        empates = sum(1 for valor in votos.values() if abs(valor - puntaje) <= 1e-9)
+        if empates > 1:
+            return por_defecto
         total = sum(votos.values())
         alcanza = total > 0 and puntaje / total >= self._configuracion.umbral_mayoria
         return ganadora if alcanza else por_defecto

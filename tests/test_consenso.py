@@ -21,13 +21,16 @@ INTERPRETE = InterpreteGestos(UMBRALES)
 CONSENSO = ConfiguracionConsenso(max_personas=3, umbral_mayoria=0.5)
 
 
-def _lectura(id_: int, x: float = 0.0, y: float = 0.0, conf: float = 0.9):
+def _lectura(
+    id_: int, x: float = 0.0, y: float = 0.0, conf: float = 0.9, calibrada: bool = True
+):
     senal = SenalMovimiento(desplazamiento_x=x, desplazamiento_y=y, confianza=conf)
     return LecturaPersona(
         id_,
         senal,
         INTERPRETE.interpretar_zona(senal),
         INTERPRETE.interpretar_vertical(senal),
+        calibrada=calibrada,
     )
 
 
@@ -54,7 +57,7 @@ def test_dos_personas_opuestas_se_cancelan() -> None:
 
 
 def test_dos_personas_suman_inclinaciones_parciales() -> None:
-    """Ninguna de las dos supera el umbral por si sola, pero el promedio si."""
+    """Ambas lecturas hacia el mismo lado mantienen la decision al promediarse."""
     estrategia = EstrategiaPromedio(INTERPRETE)
     resultado = estrategia.decidir([_lectura(1, x=0.32), _lectura(2, x=0.34)])
     assert resultado.zona is ZonaLateral.DERECHA
@@ -101,4 +104,26 @@ def test_el_canal_vertical_es_independiente_del_lateral() -> None:
 def test_lecturas_sin_confianza_se_ignoran() -> None:
     estrategia = EstrategiaMayoria(CONSENSO)
     resultado = estrategia.decidir([_lectura(1, x=0.5, conf=0.0)])
+    assert resultado.zona is ZonaLateral.CENTRO
+
+
+def test_personas_sin_calibrar_no_diluyen_ni_votan() -> None:
+    promedio = EstrategiaPromedio(INTERPRETE)
+    res_promedio = promedio.decidir([_lectura(1, x=0.5), _lectura(2, x=0.0, calibrada=False)])
+    assert res_promedio.zona is ZonaLateral.DERECHA
+    assert res_promedio.participantes == 1
+
+    mayoria = EstrategiaMayoria(CONSENSO)
+    res_mayoria = mayoria.decidir([
+        _lectura(1, x=0.5),
+        _lectura(2, x=0.0, calibrada=False),
+        _lectura(3, x=0.0, calibrada=False),
+    ])
+    assert res_mayoria.zona is ZonaLateral.DERECHA
+    assert res_mayoria.participantes == 1
+
+
+def test_empate_exacto_en_mayoria_devuelve_neutro() -> None:
+    estrategia = EstrategiaMayoria(ConfiguracionConsenso(umbral_mayoria=0.5))
+    resultado = estrategia.decidir([_lectura(1, x=0.5, conf=0.9), _lectura(2, x=-0.5, conf=0.9)])
     assert resultado.zona is ZonaLateral.CENTRO

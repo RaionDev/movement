@@ -88,25 +88,35 @@ def _barril(lienzo, x, y, m, h, e, b, t=0.0) -> None:
     lienzo.create_polygon(
         x - m * 0.8, y - h, x + m * 0.8, y - h, x + m, y - h * 0.65, x + m, y - h * 0.25,
         x + m * 0.8, y, x - m * 0.8, y, x - m, y - h * 0.25, x - m, y - h * 0.65,
-        fill="#95613a", outline="#432e26", smooth=True, width=b,
+        fill="#9a643c", outline="#3d271e", smooth=True, width=b,
+    )
+    # Sombra lateral derecha para dar volumen cilíndrico.
+    lienzo.create_polygon(
+        x + m * 0.25, y - h, x + m * 0.8, y - h, x + m, y - h * 0.65, x + m, y - h * 0.25,
+        x + m * 0.8, y, x + m * 0.25, y,
+        fill="#76492b", outline="", smooth=True,
     )
     for duela in (-0.6, -0.2, 0.25, 0.65):
         lienzo.create_line(
             x + m * duela * 0.8, y - h, x + m * duela, y - h * 0.5, x + m * duela * 0.8, y,
-            fill="#c08b50" if duela < 0 else "#63402c", smooth=True, width=b,
+            fill="#c99357" if duela < 0 else "#563523", smooth=True, width=b,
         )
     for franja in (0.22, 0.78):
         cy = y - h * franja
         lienzo.create_rectangle(
-            x - m, cy - 3 * e, x + m, cy + 3 * e, fill="#64757b", outline="#a1a99d", width=b
+            x - m, cy - 3 * e, x + m, cy + 3 * e, fill="#60727a", outline="#2e383d", width=b
+        )
+        lienzo.create_line(
+            x - m * 0.9, cy - 1.5 * e, x + m * 0.9, cy - 1.5 * e,
+            fill="#aeb9b4", width=max(1, b - 1),
         )
     lienzo.create_oval(
         x - m * 0.8, y - h - 5 * e, x + m * 0.8, y - h + 5 * e,
-        fill="#ba8751", outline="#573c2c", width=b,
+        fill="#c89359", outline="#4f3525", width=b,
     )
     lienzo.create_polygon(
         x, y - h * 0.65, x + m * 0.3, y - h * 0.5, x, y - h * 0.35, x - m * 0.3, y - h * 0.5,
-        fill="#dfb55a", outline="#4c3525", width=b,
+        fill="#e9bf63", outline="#4c3525", width=b,
     )
 
 
@@ -148,64 +158,80 @@ def _tocon(lienzo, x, y, m, h, e, b, t=0.0) -> None:
 
 
 def _fardo(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    """Fardo de heno visto de frente: la espiral lo distingue de una roca."""
+    """Fardo de heno visto de frente: volumen dorado y espiral."""
     r = min(m * 1.08, h * 0.5)
     cy = y - r
     lienzo.create_oval(
-        x - r, cy - r, x + r, cy + r, fill="#e2bd5c", outline="#8a6a2a", width=b
+        x - r, cy - r, x + r, cy + r, fill="#dfb754", outline="#7a5b22", width=b
+    )
+    lienzo.create_oval(
+        x - r * 0.84, cy - r * 0.84, x + r * 0.68, cy + r * 0.68,
+        fill="#ecd077", outline="",
     )
     for vuelta in range(3):
         radio = r * (0.75 - vuelta * 0.22)
         lienzo.create_arc(
             x - radio, cy - radio, x + radio, cy + radio, start=30 + vuelta * 70, extent=250,
-            style="arc", outline="#b48b35", width=b,
+            style="arc", outline="#aa802d", width=b,
         )
-    lienzo.create_line(x - r, cy, x + r, cy, fill="#a3393a", width=max(1, round(3 * e)))
+    lienzo.create_line(x - r, cy, x + r, cy, fill="#a8393a", width=max(1, round(3 * e)))
+    lienzo.create_oval(
+        x - 3 * e, cy - 3 * e, x + 3 * e, cy + 3 * e, fill="#c44545", outline="#5e1f1f",
+    )
     for paja in (-0.6, 0.15, 0.55):
         lienzo.create_line(
-            x + r * paja, cy - r * 0.95, x + r * (paja + 0.15), cy - r * 1.18,
-            fill="#f3dc8a", width=b,
+            x + r * paja, cy - r * 0.95, x + r * (paja + 0.15), cy - r * 1.16,
+            fill="#f7e396", width=b,
         )
 
 
 def _calabaza(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    ancho, alto = m * 1.15, h * 0.72
-    for gajo, tono in ((-0.55, "#c9661f"), (0.55, "#c9661f"), (0.0, "#e88a2f")):
+    ancho, alto = m * 0.96, h * 0.74
+    for gajo, radio_x, tono in (
+        (-0.56, 0.48, "#bc5b1c"), (0.56, 0.48, "#bc5b1c"),
+        (-0.28, 0.45, "#da7224"), (0.28, 0.45, "#da7224"),
+        (0.0, 0.44, "#ef8e32"),
+    ):
         cx = x + ancho * gajo
         lienzo.create_oval(
-            cx - ancho * 0.6, y - alto, cx + ancho * 0.6, y,
-            fill=tono, outline="#7c3a14", width=b,
+            cx - ancho * radio_x, y - alto, cx + ancho * radio_x, y,
+            fill=tono, outline="#6f3312", width=b,
         )
     lienzo.create_oval(
-        x - ancho * 0.18, y - alto * 0.85, x + ancho * 0.05, y - alto * 0.55,
-        fill="#f6b664", outline="",
+        x - ancho * 0.18, y - alto * 0.85, x + ancho * 0.05, y - alto * 0.52,
+        fill="#f9be6d", outline="",
     )
     lienzo.create_line(
-        x, y - alto + 2 * e, x + 2 * e, y - alto - 7 * e, x + 6 * e, y - alto - 9 * e,
-        fill="#4f6b2c", width=max(2, round(4 * e)), smooth=True,
+        x, y - alto + 2 * e, x + 2 * e, y - alto - 7 * e, x + 7 * e, y - alto - 9 * e,
+        fill="#476427", width=max(2, round(4 * e)), smooth=True,
     )
     lienzo.create_polygon(
         x + 2 * e, y - alto - 4 * e, x - 9 * e, y - alto - 10 * e, x - 4 * e, y - alto - 2 * e,
-        fill="#6e9a3a", outline="#3e5a22", width=max(1, b - 1),
+        fill="#6fa03b", outline="#38541e", width=max(1, b - 1),
     )
 
 
 def _roca(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    """Roca a contraluz: el sol bajo del atardecer enciende su borde derecho."""
+    """Roca a contraluz: facetas de sombra y sol bajo del atardecer."""
     contorno = (
         (-1.05, 0), (-1.0, -0.42), (-0.7, -0.82), (-0.2, -1.0), (0.38, -0.92),
         (0.85, -0.6), (1.08, -0.18), (1.0, 0),
     )
     puntos = [c for dx, dy in contorno for c in (x + m * dx, y + h * 0.82 * dy)]
-    lienzo.create_polygon(*puntos, fill="#6b5568", outline="#2f2433", width=b)
+    lienzo.create_polygon(*puntos, fill="#634f62", outline="#2a1f2e", width=b)
+    lienzo.create_polygon(
+        x - m * 0.2, y - h * 0.82, x + m * 0.38, y - h * 0.75, x + m * 0.5, y - h * 0.28,
+        x - m * 0.1, y - h * 0.38,
+        fill="#7d667b", outline="",
+    )
     lienzo.create_polygon(
         x + m * 0.38, y - h * 0.75, x + m * 0.85, y - h * 0.49, x + m * 1.08, y - h * 0.15,
         x + m * 0.7, y - h * 0.3,
-        fill="#e9a173", outline="",
+        fill="#efa778", outline="",
     )
     lienzo.create_line(
         x - m * 0.5, y - h * 0.6, x - m * 0.1, y - h * 0.38, x + m * 0.05, y - h * 0.1,
-        fill="#463645", width=b,
+        fill="#3d2e3d", width=b,
     )
     for dx, r in ((-1.25, 3.5), (1.25, 2.5)):
         cx = x + m * dx
@@ -299,25 +325,29 @@ def _cerca(lienzo, x, y, m, h, e, b, t=0.0) -> None:
 
 
 def _muro(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    """Muro bajo de piedra seca; cada piedra con su tono para que no parezca un ladrillo."""
+    """Muro bajo de piedra seca; cada piedra con su tono y albardilla superior."""
     alto = 22 * e
     lienzo.create_rectangle(
-        x - m, y - alto, x + m, y, fill="#4a3b4a", outline="#261d29", width=b
+        x - m, y - alto, x + m, y, fill="#403242", outline="#211824", width=b
     )
-    tonos = ("#8a7488", "#9c8297", "#7a6579", "#a48da0")
+    tonos = ("#8d778b", "#a1879c", "#7b667a", "#ab94a6")
     for fila in range(2):
         piedras = 7
         largo = 2 * m / piedras
         for numero in range(piedras + fila):
             px0 = x - m + largo * (numero - 0.5 * fila)
             px0, px1 = max(x - m, px0), min(x + m, px0 + largo)
-            arriba = y - alto + alto * fila / 2
+            arriba = y - alto + 3 * e + (alto - 3 * e) * fila / 2
             lienzo.create_oval(
-                px0 + e, arriba + e, px1 - e, arriba + alto / 2 - e,
-                fill=tonos[(numero * 3 + fila) % 4], outline="#2f2433", width=max(1, b - 1),
+                px0 + e, arriba + e, px1 - e, arriba + (alto - 3 * e) / 2 - e,
+                fill=tonos[(numero * 3 + fila) % 4], outline="#2a1f2e", width=max(1, b - 1),
             )
+    lienzo.create_rectangle(
+        x - m * 1.01, y - alto - 2 * e, x + m * 1.01, y - alto + 3 * e,
+        fill="#9a8296", outline="#2a1f2e", width=b,
+    )
     lienzo.create_line(
-        x - m, y - alto, x + m, y - alto, fill="#f0a77a", width=max(1, round(2 * e))
+        x - m, y - alto - 1 * e, x + m, y - alto - 1 * e, fill="#f3ad7e", width=max(1, round(2 * e))
     )
 
 
@@ -408,6 +438,10 @@ def _farolillos(lienzo, x, y, m, h, e, b, t=0.0) -> None:
             fill="#1e1418", width=max(1, b - 1),
         )
         lienzo.create_oval(
+            lx - 9 * e, cy - alto * 0.72, lx + 9 * e, cy + alto * 0.72,
+            fill="#66323a", outline="",
+        )
+        lienzo.create_oval(
             lx - 6 * e, cy - alto / 2, lx + 6 * e, cy + alto / 2,
             fill=tono, outline="#7a2f2a", width=max(1, b - 1),
         )
@@ -420,37 +454,50 @@ def _farolillos(lienzo, x, y, m, h, e, b, t=0.0) -> None:
 
 
 def _seta(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    """Seta gigante del bosque: sombrero rojo con lunares."""
+    """Seta gigante del bosque: sombrero rojo redondeado con volumen y lunares."""
     lienzo.create_polygon(
-        x - m * 0.32, y, x - m * 0.26, y - h * 0.6, x + m * 0.26, y - h * 0.6, x + m * 0.32, y,
-        fill="#f3e6c8", outline="#8a7556", width=b,
+        x - m * 0.34, y, x - m * 0.25, y - h * 0.62, x + m * 0.25, y - h * 0.62, x + m * 0.34, y,
+        fill="#f5ead0", outline="#7f6a4c", width=b,
+    )
+    lienzo.create_polygon(
+        x + m * 0.05, y - h * 0.6, x + m * 0.24, y - h * 0.6, x + m * 0.31, y - 2 * e,
+        x + m * 0.1, y - 2 * e,
+        fill="#dfd0b0", outline="",
+    )
+    lienzo.create_oval(
+        x - m * 1.06, y - h * 0.68, x + m * 1.06, y - h * 0.50,
+        fill="#d8c39b", outline="#6e1f1f", width=b,
     )
     lienzo.create_arc(
-        x - m * 1.15, y - h * 1.05, x + m * 1.15, y - h * 0.25, start=0, extent=180,
-        fill="#d63f3a", outline="#6e1f1f", width=b,
+        x - m * 1.12, y - h * 1.08, x + m * 1.12, y - h * 0.18, start=0, extent=180,
+        fill="#dc443c", outline="#661b1b", width=b,
     )
-    lienzo.create_line(
-        x - m * 1.1, y - h * 0.65, x + m * 1.1, y - h * 0.65, fill="#efd9b0", width=b
+    lienzo.create_arc(
+        x - m * 0.92, y - h * 1.00, x + m * 0.35, y - h * 0.45, start=60, extent=100,
+        style="arc", outline="#f27a68", width=max(1, round(3 * e)),
     )
-    for dx, dy, r in ((-0.55, 0.82, 4.5), (0.1, 0.95, 5.5), (0.6, 0.8, 4.0), (-0.1, 0.75, 3.0)):
+    for dx, dy, r in ((-0.52, 0.80, 4.5), (0.08, 0.94, 5.5), (0.58, 0.78, 4.0), (-0.12, 0.72, 3.0)):
         cx, cy = x + m * dx, y - h * dy
         lienzo.create_oval(cx - r * e, cy - r * e * 0.8, cx + r * e, cy + r * e * 0.8,
-                           fill="#fff6e6", outline="")
+                           fill="#fff7e8", outline="")
 
 
 def _cajas(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    """Dos cajas de madera apiladas, la de arriba torcida."""
+    """Dos cajas de madera apiladas con listones y sombra."""
     for x0, x1, y0, y1 in (
         (x - m, x + m * 0.95, y - h * 0.55, y),
         (x - m * 0.62, x + m * 0.58, y - h * 1.0, y - h * 0.55),
     ):
-        lienzo.create_rectangle(x0, y0, x1, y1, fill="#b98549", outline="#55371f", width=b)
+        lienzo.create_rectangle(x0, y0, x1, y1, fill="#c48e50", outline="#4f321c", width=b)
         margen = (x1 - x0) * 0.12
         lienzo.create_rectangle(
-            x0 + margen, y0 + margen, x1 - margen, y1 - margen, outline="#7d5530", width=b
+            x0 + margen, y0 + margen, x1 - margen, y1 - margen,
+            fill="#a7743d", outline="#6e4927", width=b,
         )
         lienzo.create_line(x0 + margen, y1 - margen, x1 - margen, y0 + margen,
                            fill="#7d5530", width=max(1, round(3 * e)))
+        lienzo.create_line(x0 + 2 * e, y0 + 2 * e, x1 - 2 * e, y0 + 2 * e,
+                           fill="#dfad70", width=max(1, round(2 * e)))
 
 
 def _vasija(lienzo, x, y, m, h, e, b, t=0.0) -> None:
@@ -479,18 +526,25 @@ def _vasija(lienzo, x, y, m, h, e, b, t=0.0) -> None:
 
 
 def _piedras(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    """Hito de piedras apiladas, de mayor a menor."""
-    for ancho, alto, base, tono in (
-        (1.05, 0.38, 0.0, "#6d5a6c"), (0.78, 0.32, 0.36, "#7e6a7c"), (0.5, 0.3, 0.66, "#917b8d"),
+    """Hito de piedras apiladas, de mayor a menor, con volumen y sol rasante."""
+    for ancho, alto, base, tono, somb in (
+        (1.02, 0.38, 0.0, "#6d5a6c", "#544353"),
+        (0.76, 0.32, 0.35, "#806c7e", "#635163"),
+        (0.48, 0.30, 0.64, "#947f91", "#756274"),
     ):
         lienzo.create_oval(
             x - m * ancho, y - h * (base + alto), x + m * ancho, y - h * base,
-            fill=tono, outline="#2f2433", width=b,
+            fill=somb, outline="#2a1f2e", width=b,
+        )
+        lienzo.create_oval(
+            x - m * ancho * 0.92, y - h * (base + alto * 0.96), x + m * ancho * 0.78,
+            y - h * (base + alto * 0.14),
+            fill=tono, outline="",
         )
         lienzo.create_arc(
             x - m * ancho * 0.9, y - h * (base + alto * 0.95), x + m * ancho * 0.9,
             y - h * (base + alto * 0.2), start=10, extent=70, style="arc",
-            outline="#e9a173", width=b,
+            outline="#efa778", width=b,
         )
     _hierba(lienzo, x, y, m, e, t, ("#55603f", "#7a7a4c"))
 
@@ -574,12 +628,14 @@ def _letrero(lienzo, x, y, m, h, e, b, t=0.0) -> None:
     _postes(lienzo, x, y, m, h, e, b, "#6b4a30", "#33241a")
     lienzo.create_rectangle(x - m * 1.06, y - h - 5 * e, x + m * 1.06, y - h + 3 * e,
                             fill="#8a6040", outline="#33241a", width=b)
+    lienzo.create_line(x - m * 1.02, y - h - 3 * e, x + m * 1.02, y - h - 3 * e,
+                       fill="#b8885c", width=max(1, b - 1))
     vaiven = math.sin(t * 2.2) * 2 * e
     for lado in (-0.3, 0.3):
         lienzo.create_line(x + m * lado, y - h + 3 * e, x + m * lado + vaiven, y - h + 7 * e,
                            fill="#33241a", width=b)
     arriba, abajo = y - h + 7 * e, y - h + 21 * e
-    lienzo.create_rectangle(x - m * 0.42 + vaiven, arriba, x + m * 0.42 + vaiven, abajo,
+    lienzo.create_rectangle(x - m * 0.44 + vaiven, arriba, x + m * 0.44 + vaiven, abajo,
                             fill="#ffd34d", outline="#33241a", width=b)
     for flecha in (-0.2, 0.2):
         fx = x + m * flecha + vaiven
@@ -611,7 +667,7 @@ def _banderines(lienzo, x, y, m, h, e, b, t=0.0) -> None:
 
 
 def _arco_piedra(lienzo, x, y, m, h, e, b, t=0.0) -> None:
-    """Arco de piedra en ruinas, con la dovela central encendida por el sol."""
+    """Arco de piedra en ruinas, con basa y dovela central encendida por el sol."""
     grosor = max(4, 11 * e)
     tonos = ("#7a6578", "#8c7589", "#6b5768")
     for lado in (-1, 1):
@@ -622,6 +678,8 @@ def _arco_piedra(lienzo, x, y, m, h, e, b, t=0.0) -> None:
             y0 = y - h * (numero + 1) / bloques
             lienzo.create_rectangle(px - grosor / 2, y0, px + grosor / 2, y1,
                                     fill=tonos[(numero + lado) % 3], outline="#2f2433", width=b)
+        lienzo.create_rectangle(px - grosor * 0.72, y - 6 * e, px + grosor * 0.72, y,
+                                fill="#635163", outline="#2f2433", width=b)
     dovelas = 6
     for numero in range(dovelas):
         x0 = x - m - grosor / 2 + (2 * m + grosor) * numero / dovelas
@@ -629,7 +687,7 @@ def _arco_piedra(lienzo, x, y, m, h, e, b, t=0.0) -> None:
         central = numero in (2, 3)
         lienzo.create_rectangle(x0, y - h - grosor * (0.9 if central else 0.7), x1,
                                 y - h + grosor * 0.3,
-                                fill="#e9a173" if central else tonos[numero % 3],
+                                fill="#efa778" if central else tonos[numero % 3],
                                 outline="#2f2433", width=b)
 
 

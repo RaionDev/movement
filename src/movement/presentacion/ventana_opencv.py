@@ -1,7 +1,8 @@
 """Presentador con ventana de OpenCV: esqueletos, senales y accion vigente."""
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import cv2
 
@@ -65,6 +66,12 @@ class VentanaOpenCV(Presentador):
         return self._atender_teclas()
 
     def _atender_teclas(self) -> bool:
+        if self._ventana_creada:
+            try:
+                if cv2.getWindowProperty(self._titulo, cv2.WND_PROP_VISIBLE) < 1:
+                    return False
+            except cv2.error:
+                return False
         # waitKey es obligatorio para que OpenCV redibuje, pero solo entrega
         # teclas si la ventana tiene el foco, y aqui nunca lo tiene: los atajos
         # reales se leen del teclado global.
@@ -101,9 +108,12 @@ class VentanaOpenCV(Presentador):
 
     def _dibujar_panel(self, lienzo: Any, estado: EstadoSesion) -> None:
         alto, ancho = lienzo.shape[:2]
-        superposicion = lienzo.copy()
-        cv2.rectangle(superposicion, (0, 0), (ancho, 96), (18, 18, 18), -1)
-        cv2.addWeighted(superposicion, 0.65, lienzo, 0.35, 0, lienzo)
+        alto_panel = min(96, alto)
+        if alto_panel > 0:
+            franja = lienzo[:alto_panel, :]
+            oscuro = franja.copy()
+            oscuro[:] = (18, 18, 18)
+            cv2.addWeighted(oscuro, 0.65, franja, 0.35, 0, franja)
 
         color = _COLORES_ACCION[estado.accion_emitida]
         emitidas = (
@@ -205,5 +215,8 @@ class VentanaOpenCV(Presentador):
 
     def cerrar(self) -> None:
         if self._ventana_creada:
-            cv2.destroyWindow(self._titulo)
+            try:
+                cv2.destroyWindow(self._titulo)
+            except cv2.error:
+                pass
             self._ventana_creada = False

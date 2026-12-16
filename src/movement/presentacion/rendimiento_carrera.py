@@ -22,6 +22,10 @@ class RegistroRendimiento:
                 }
             )
 
+    def proteccion(self, restante: float, motivo: str) -> None:
+        self._eventos.append({"evento": "proteccion_fluidez",
+                              "restante_s": round(restante, 2), "motivo": motivo})
+
     def foco(self, restante: float) -> None:
         self._eventos.append({"evento": "perdida_foco", "restante_s": round(restante, 2)})
 
@@ -29,3 +33,23 @@ class RegistroRendimiento:
         ruta.write_text(
             json.dumps(list(self._eventos), ensure_ascii=False, indent=2), encoding="utf-8"
         )
+
+
+class ProtectorFluidez:
+    """Descarta tiempo invisible y espera estabilidad sin recuperar tiempo perdido."""
+
+    def __init__(self) -> None:
+        self.motivo = ""
+        self._estable = 0.0
+
+    def paso(self, intervalo: float, camara_atrasada: bool = False) -> float:
+        if intervalo >= 0.15 or camara_atrasada:
+            self.motivo = "Esperando cámara" if camara_atrasada else "Recuperando fluidez"
+            self._estable = 0.0
+            return 0.0
+        if self.motivo:
+            self._estable += max(0.0, intervalo)
+            if self._estable < 0.35:
+                return 0.0
+            self.motivo = ""
+        return min(0.05, max(0.0, intervalo))

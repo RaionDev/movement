@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from movement.presentacion.windows_api import (
+    VK_F8,
     es_windows,
     hacer_no_activable,
     recortar,
@@ -9,7 +10,6 @@ from movement.presentacion.windows_api import (
     tecla_pulsada,
     titulo_ventana_activa,
 )
-from movement.presentacion.windows_api import VK_F8
 
 
 def test_detecta_la_plataforma() -> None:

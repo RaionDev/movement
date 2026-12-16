@@ -6,14 +6,16 @@ import math
 import tkinter as tk
 from pathlib import Path
 
-from ..dominio.servicios.carrera import Carrera, nivel_racha
+from ..dominio.servicios.carrera import PUNTOS_MONEDA, Carrera, nivel_racha
 from ..dominio.valores import Accion
+from .brazos_camara import Brazos, suavizar_brazo
 from .entorno_natural import dibujar_entorno, mezclar_color
 from .lugares_carrera import dibujar_meta
 from .obstaculos_carrera import asignar_aspectos, dibujar_obstaculo
 from .personajes_carrera import dibujar_avatar, pose_celebracion
-from .perspectiva import BIOMAS, Perspectiva, bioma, paso_fondo
+from .perspectiva import Perspectiva, bioma, paso_fondo
 from .pintor_entorno import PintorEntorno, paleta
+from .temas_carrera import NOMBRES_TRAMOS
 
 FRENADA = 0.9
 """Segundos que el corredor sigue avanzando tras cruzar la meta mientras frena."""
@@ -61,10 +63,13 @@ class EscenarioCarrera:
     def __init__(self, lienzo, pintor: PintorEntorno) -> None:
         self._lienzo = lienzo
         self._pintor = pintor
+        self._brazos = {}
         self._posiciones: dict[int, float] = {}
         self._marcadores: dict[int, tuple[int, int]] = {}
         self._avisos: dict[int, tuple[str, str, float]] = {}
         self._fiestas: dict[int, float] = {}
+        self._destellos: dict[int, float] = {}
+        self._monedas: dict[int, int] = {}
         self._aspectos: tuple[tuple, dict] = ((), {})
         self._caminos: dict[int, str] = {}
         recursos = Path(__file__).with_name("recursos")
@@ -75,10 +80,13 @@ class EscenarioCarrera:
 
     def reiniciar(self) -> None:
         """Nueva tanda: nadie arrastra posiciones, avisos ni fiestas de la anterior."""
+        self._brazos.clear()
         self._posiciones.clear()
         self._marcadores.clear()
         self._avisos.clear()
         self._fiestas.clear()
+        self._destellos.clear()
+        self._monedas.clear()
 
     def dibujar(
         self,
@@ -93,6 +101,7 @@ class EscenarioCarrera:
         avatar: int | None = None,
         presentacion: float = 3.0,
         llegada: float = 0.0,
+        brazos: Brazos | None = None,
     ) -> None:
         """`llegada`: segundos desde que acabó el tiempo; 0 mientras se corre."""
         lienzo = self._lienzo
@@ -111,7 +120,8 @@ class EscenarioCarrera:
         lienzo.grupo(f"fondo-{indice}")
         dibujar_entorno(lienzo, self._pintor, vista, tiempo, carrera.duracion, indice)
         dibujar_meta(lienzo, vista, tiempo, carrera.duracion, indice)
-        for numero, obstaculo in enumerate(reversed(carrera.visibles())):
+        self._dibujar_monedas(vista, carrera, indice, tiempo)
+        for numero, obstaculo in enumerate(reversed(carrera.visibles(indice))):
             aspecto = self._aspecto(carrera, obstaculo)
             lienzo.grupo(f"obstaculo-{indice}-{numero}-{aspecto}")
             avance = 1 - (obstaculo.llegada - tiempo) / carrera.ANTICIPACION
@@ -127,7 +137,10 @@ class EscenarioCarrera:
             dibujar_obstaculo(lienzo, aspecto, cx, y, mitad, altura, escala, tiempo)
             if avance > 0.3:
                 rotulo = {"bloque": "ESQUIVA", "valla": "SALTA", "arco": "AGÁCHATE"}
-                for dx, tono in ((1, "#2a1b20"), (0, "#fff0c4")):
+                color_rotulo = {
+                    "bloque": "#ffe6a7", "valla": "#b7f7c9", "arco": "#b8e4ff"
+                }[obstaculo.tipo]
+                for dx, tono in ((1.5, "#1b1320"), (0, color_rotulo)):
                     lienzo.create_text(
                         cx + dx,
                         y - altura - 16 + dx,
@@ -138,7 +151,10 @@ class EscenarioCarrera:
         lienzo.grupo(f"personaje-{indice}")
         destino, suelo = vista.punto((corredor.carril - 1) * 0.5, 1)
         previo = self._posiciones.get(indice, destino)
-        cx = previo + (destino - previo) * (1 - math.exp(-18 * paso))
+        # El choque se decide con el carril al instante; esto es solo el dibujo.
+        # Más lento (constante 18) tardaba 0,13 s en llegar y parecía que el
+        # corredor respondía tarde al esquivar.
+        cx = previo + (destino - previo) * (1 - math.exp(-30 * paso))
         self._posiciones[indice] = cx
         saltando = corredor.gesto is Accion.SALTAR
         agachado = corredor.gesto is Accion.AGACHARSE
@@ -185,6 +201,24 @@ class EscenarioCarrera:
             animacion = presentacion if presentacion < 3 else tiempo
             de_frente, saludar = presentacion < 2.2, presentacion < 1.6
             giro = max(0.12, abs(math.cos(vuelta * math.pi)))
+        brazos_visuales = None
+        if (not celebrar and presentacion >= 3
+                and (brazos is not None or (indice, -1) in self._brazos)):
+            actuales = []
+            for numero, lado in enumerate((-1, 1)):
+                balanceo = (5 if saltando else math.sin(tiempo * 17) * 5) * lado
+                reposo = (lado * 12, -19, lado * 15, -12 + balanceo)
+                if agachado:
+                    reposo = (lado * 15, -17, lado * 14, -10)
+                if figura == 17:
+                    batido = math.sin(math.sin(tiempo * 9) * 5 * 3.1) * 7
+                    reposo = (lado * 20, -33, lado * 33, -36 - batido)
+                destino = brazos[numero] if brazos and brazos[numero] is not None else reposo
+                clave = (indice, lado)
+                actual = suavizar_brazo(self._brazos.get(clave, reposo), destino, paso)
+                self._brazos[clave] = actual
+                actuales.append(actual)
+            brazos_visuales = tuple(actuales)
         dibujar_avatar(
             lienzo,
             figura,
@@ -199,12 +233,17 @@ class EscenarioCarrera:
             giro=giro,
             tamano=1.2,
             celebracion=estilo,
+            brazos=brazos_visuales,
         )
         lienzo.grupo(f"confeti-{indice}")
         if celebrar > GIRO_LLEGADA and ganador:
             self._dibujar_confeti(cx, suelo - 70, (celebrar - GIRO_LLEGADA) % 1.4, indice)
         elif 0 <= reloj - self._fiestas.get(indice, -9.0) < _DURACION_FIESTA:
             self._dibujar_confeti(cx, y - 50, reloj - self._fiestas[indice], indice)
+        lienzo.grupo(f"destello-{indice}")
+        edad_destello = reloj - self._destellos.get(indice, -9.0)
+        if 0 <= edad_destello < 0.35:
+            self._dibujar_destello(cx, y - 40, edad_destello)
         lienzo.grupo(f"golpe-{indice}")
         if corredor.golpe_hasta > tiempo:
             for numero in range(5):
@@ -218,11 +257,69 @@ class EscenarioCarrera:
         self._dibujar_rotulos(vista, indice, carrera.tiempo / carrera.duracion, carrera)
 
     def _aspecto(self, carrera: Carrera, obstaculo) -> str:
-        # Se reparten una vez por carrera; cada pista consulta el mismo reparto.
+        # Se reparten una vez por carrera y por pista: cada corredor tiene su
+        # recorrido, y los turnos de dibujos deben ir por el suyo para que no le
+        # salga el mismo dos veces seguidas.
         if self._aspectos[0] is not carrera.obstaculos:
-            dibujos = asignar_aspectos(carrera.obstaculos, carrera.duracion)
-            self._aspectos = carrera.obstaculos, dict(zip(carrera.obstaculos, dibujos, strict=True))
+            reparto = {}
+            for jugador in {o.jugador for o in carrera.obstaculos}:
+                propios = [o for o in carrera.obstaculos if o.jugador == jugador]
+                dibujos = asignar_aspectos(propios, carrera.duracion)
+                reparto.update(zip(propios, dibujos, strict=True))
+            self._aspectos = carrera.obstaculos, reparto
         return self._aspectos[1][obstaculo]
+
+    def _dibujar_monedas(self, vista: Perspectiva, carrera: Carrera, indice: int, tiempo):
+        """Monedas doradas que giran sobre su carril, flotando un poco sobre el suelo.
+
+        Se dibujan antes que los obstáculos: siempre están entre dos, así que
+        cualquier obstáculo que se les cruce en pantalla está más cerca.
+        """
+        lienzo = self._lienzo
+        for numero, moneda in enumerate(reversed(carrera.monedas_visibles(indice))):
+            lienzo.grupo(f"moneda-{indice}-{numero}")
+            avance = 1 - (moneda.llegada - tiempo) / carrera.ANTICIPACION
+            z = max(0.0, avance) ** 1.65
+            cx, suelo = vista.punto((moneda.carril - 1) * 0.5, z)
+            escala = 0.14 + 0.86 * z
+            radio = 14 * escala
+            alto = suelo - (22 + 4 * math.sin(tiempo * 4 + moneda.llegada)) * escala
+            # Al girar se ve de canto: la anchura sigue al coseno del giro.
+            giro = max(0.18, abs(math.cos(tiempo * 5 + moneda.llegada * 3)))
+            lienzo.create_oval(
+                cx - radio * 0.9, suelo - 3 * escala, cx + radio * 0.9, suelo + 3 * escala,
+                fill="#3b2930", outline="",
+            )
+            # Canto en relieve cuando la moneda está de lado.
+            canto = (1.0 - giro) * 2.5 * escala
+            lienzo.create_oval(
+                cx - radio * giro - canto, alto - radio,
+                cx + radio * giro + canto, alto + radio,
+                fill="#b87e14", outline="#6e480a", width=max(1, round(2 * escala)),
+            )
+            lienzo.create_oval(
+                cx - radio * giro, alto - radio, cx + radio * giro, alto + radio,
+                fill="#f5bc32", outline="#8c5d10", width=max(1, round(2 * escala)),
+            )
+            lienzo.create_oval(
+                cx - radio * giro * 0.62, alto - radio * 0.62, cx + radio * giro * 0.62,
+                alto + radio * 0.62, fill="#ffe066", outline="",
+            )
+            lienzo.create_line(
+                cx - radio * giro * 0.25, alto - radio * 0.35, cx - radio * giro * 0.25,
+                alto + radio * 0.35, fill="#fff6c4", width=max(1, round(2 * escala)),
+            )
+
+    def _dibujar_destello(self, cx: float, y: float, edad: float) -> None:
+        """Chispas doradas que salen del corredor al coger una moneda."""
+        for numero in range(8):
+            angulo = numero * math.tau / 8
+            cerca, lejos = 22 + edad * 70, 30 + edad * 90
+            self._lienzo.create_line(
+                cx + math.cos(angulo) * cerca, y + math.sin(angulo) * cerca * 0.7,
+                cx + math.cos(angulo) * lejos, y + math.sin(angulo) * lejos * 0.7,
+                fill="#ffd95a" if numero % 2 else "#fff3b8", width=3,
+            )
 
     def _registrar_marcador(self, indice: int, corredor, tiempo: float) -> None:
         aciertos, choques = self._marcadores.get(indice, (corredor.aciertos, corredor.choques))
@@ -235,6 +332,13 @@ class EscenarioCarrera:
                 self._avisos[indice] = (f"¡RACHA ×{corredor.racha}!", "#ffd36b", tiempo)
                 self._fiestas[indice] = tiempo
         self._marcadores[indice] = corredor.aciertos, corredor.choques
+        monedas = self._monedas.get(indice, corredor.monedas)
+        if corredor.monedas > monedas:
+            self._destellos[indice] = tiempo
+            # Un choque o un acierto en el mismo instante tiene prioridad en el aviso.
+            if self._avisos.get(indice, ("", "", -9.0))[2] != tiempo:
+                self._avisos[indice] = (f"+{PUNTOS_MONEDA}", "#ffd95a", tiempo)
+        self._monedas[indice] = corredor.monedas
 
     def _camino(self, tiempo: float, duracion: float) -> str:
         paso = paso_fondo(min(1.0, tiempo / duracion))
@@ -316,7 +420,7 @@ class EscenarioCarrera:
     ) -> None:
         lienzo = self._lienzo
         lienzo.grupo(f"rotulos-{indice}")
-        nombre = BIOMAS[bioma(progreso)].upper()
+        nombre = NOMBRES_TRAMOS[self._pintor.tema][bioma(progreso)].upper()
         racha = carrera.corredores[indice].racha
         for dx, tono in ((1, "#1b1320"), (0, "#fff6dc")):
             lienzo.create_text(

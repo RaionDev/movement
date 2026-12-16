@@ -20,14 +20,7 @@ from ..dominio.servicios.gestos_especiales import GestosEspeciales
 from ..dominio.servicios.interprete import InterpreteGestos
 from ..dominio.servicios.plazas import AsignadorPlazas
 from ..dominio.valores import Accion
-from ..presentacion.atajos import AtajosGlobales
-from ..presentacion.compuesto import PresentadorMultiple, RegistroDisparos
-from ..presentacion.consola import ConsolaSimple
-from ..presentacion.ventana_diagnostico import VentanaDiagnostico
-from ..presentacion.ventana_opencv import VentanaOpenCV
-from .camara_opencv import CamaraOpenCV, VideoArchivoOpenCV
-from .detector_yolo import DetectorYoloPose
-from .teclado import TecladoDirectInput, TecladoSimulado
+from ..entorno import directorio_datos
 
 
 def construir_carrera(
@@ -35,20 +28,41 @@ def construir_carrera(
     camara: bool = False,
     configuracion: ConfiguracionApp | None = None,
     ruta_video: str | None = None,
+    modo_2d: bool = False,
+    puerto: int = 0,
+    abrir_navegador: bool = True,
 ):
-    """Compone la carrera; con `camara` cada persona controla su corredor.
+    """Compone la carrera en 3D (WebGL2 por defecto) o en 2D (`modo_2d=True`).
 
     Sin cámara no se importa ni se inicializa nada de OpenCV ni del modelo: el
     juego por teclado arranca al instante y no necesita pesos.
     """
+    from ..aplicacion.casos_uso.guardar_jugadores import GuardarJugadores
     from ..dominio.servicios.carrera import Carrera
-    from ..presentacion.ventana_carrera import COLORES, VentanaCarrera
+    from ..presentacion.ventana_carrera import COLORES
+    from .jugadores_json import JugadoresJSON
 
     control = None
     if camara or ruta_video:
         contenedor = Contenedor(configuracion or ConfiguracionApp(), ruta_video=ruta_video)
         control = contenedor.construir_seguidor_jugadores(jugadores, COLORES)
-    return VentanaCarrera(Carrera, jugadores, control=control)
+
+    ruta = directorio_datos() / "jugadores.json"
+    registros = GuardarJugadores(JugadoresJSON(ruta))
+    modalidad = "video" if ruta_video else "camara" if camara else "teclado"
+    if modo_2d:
+        from ..presentacion.ventana_carrera import VentanaCarrera
+
+        return VentanaCarrera(
+            Carrera, jugadores, control=control, registros=registros, modalidad=modalidad
+        )
+    from ..presentacion.servidor_carrera_3d import ServidorCarrera3D
+    from ..presentacion.sesion_carrera_3d import SesionCarrera3D
+
+    sesion = SesionCarrera3D(
+        Carrera, jugadores, control=control, registros=registros, modalidad=modalidad
+    )
+    return ServidorCarrera3D(sesion, puerto=puerto, abrir_navegador=abrir_navegador)
 
 
 class Contenedor:
@@ -141,6 +155,8 @@ class Contenedor:
         return SeguidorCarriles()
 
     def construir_fuente(self, en_bucle: bool = False) -> FuenteVideo:
+        from .camara_opencv import CamaraOpenCV, VideoArchivoOpenCV
+
         if self._ruta_video:
             return VideoArchivoOpenCV(
                 self._ruta_video, espejo=self._configuracion.camara.espejo, en_bucle=en_bucle
@@ -148,9 +164,13 @@ class Contenedor:
         return CamaraOpenCV(self._configuracion.camara)
 
     def construir_detector(self) -> DetectorPose:
+        from .detector_yolo import DetectorYoloPose
+
         return DetectorYoloPose(self._configuracion.modelo)
 
     def construir_controlador(self) -> ControladorEntrada:
+        from .teclado import TecladoDirectInput, TecladoSimulado
+
         if not self._configuracion.teclado.activo:
             return TecladoSimulado()
         return TecladoDirectInput(self._configuracion.teclado)
@@ -175,6 +195,10 @@ class Contenedor:
         return caso
 
     def _construir_presentador(self, caso: ControlarJuego) -> Presentador:
+        from ..presentacion.atajos import AtajosGlobales
+        from ..presentacion.compuesto import PresentadorMultiple, RegistroDisparos
+        from ..presentacion.consola import ConsolaSimple
+
         if not self._configuracion.mostrar_ventana:
             # Sin ventana (--rapido, --sin-ventana) los atajos globales son el
             # unico control posible: hay que engancharlos igualmente.
@@ -190,6 +214,8 @@ class Contenedor:
             )
 
         if self._diagnostico:
+            from ..presentacion.ventana_diagnostico import VentanaDiagnostico
+
             ventana = VentanaDiagnostico(
                 umbrales=self._configuracion.umbrales,
                 al_recalibrar=caso.recalibrar,
@@ -197,6 +223,8 @@ class Contenedor:
                 siempre_encima=self._configuracion.ventana_siempre_encima,
             )
             return PresentadorMultiple([ventana, RegistroDisparos()])
+
+        from ..presentacion.ventana_opencv import VentanaOpenCV
 
         return VentanaOpenCV(
             al_recalibrar=caso.recalibrar,

@@ -201,9 +201,12 @@ def test_sorteo_reproducible_y_circuito_compartido():
     assert primero.orden_sorteado != distinto.orden_sorteado
     assert primero.semilla_circuito == segundo.semilla_circuito
     assert primero.semilla_circuito != distinto.semilla_circuito
-    assert (
-        Carrera(3, semilla=primero.semilla_circuito).obstaculos
-        == Carrera(1, semilla=primero.semilla_circuito).obstaculos
+    # Todas las tandas recorren lo mismo: la pista 1 es igual con uno que con tres.
+    def pista(carrera):
+        return [o for o in carrera.obstaculos if o.jugador == 0]
+
+    assert pista(Carrera(3, semilla=primero.semilla_circuito)) == pista(
+        Carrera(1, semilla=primero.semilla_circuito)
     )
 
 

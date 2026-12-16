@@ -1,7 +1,7 @@
 """Caso de uso: convertir un fotograma analizado en una accion de juego."""
 from __future__ import annotations
 
-from ...dominio.entidades import FotogramaAnalizado, PersonaDetectada
+from ...dominio.entidades import FotogramaAnalizado, PersonaDetectada, Punto
 from ...dominio.servicios.calibracion import CalibradorPersonas
 from ...dominio.servicios.carriles import ControlLateral
 from ...dominio.servicios.consenso import LecturaPersona, ResultadoConsenso, SelectorEstrategia
@@ -41,6 +41,7 @@ class ProcesarFotograma:
         self._max_personas = max_personas
         self._recuperacion = max(recuperacion_gesto, 0.0)
         self._fin_gesto: float | None = None
+        self._zona_firme = ZonaLateral.CENTRO
         self._zonas_previas: dict[int, ZonaLateral] = {}
         self._gestos_previos: dict[int, Accion] = {}
         self._zona_previa_global = ZonaLateral.CENTRO
@@ -49,6 +50,9 @@ class ProcesarFotograma:
     @property
     def control_lateral(self) -> ControlLateral:
         return self._lateral
+
+    def referencia(self, id_seguimiento: int) -> Punto | None:
+        return self._calibrador.referencia(id_seguimiento)
 
     def reiniciar(self) -> None:
         """Vuelve a calibrar desde cero y da por centrado al personaje."""
@@ -59,6 +63,7 @@ class ProcesarFotograma:
         self._zonas_previas.clear()
         self._gestos_previos.clear()
         self._fin_gesto = None
+        self._zona_firme = ZonaLateral.CENTRO
         self._zona_previa_global = ZonaLateral.CENTRO
         self._gesto_previo_global = Accion.NINGUNA
 
@@ -85,6 +90,7 @@ class ProcesarFotograma:
             consenso=consenso,
             acciones=acciones,
             carril_personaje=self._lateral.carril_actual,
+            zona_jugador=self._zona_firme,
             gesto_vigente=gesto,
         )
 
@@ -116,6 +122,8 @@ class ProcesarFotograma:
                 return Accion.NINGUNA
             self._fin_gesto = None
 
+        # Fuera de gestos y de la recuperacion, la zona leida es fiable.
+        self._zona_firme = consenso.zona
         pendiente = self._lateral.accion_pendiente(consenso.zona)
         emitida, disparo = self._estabilizador_lateral.procesar(pendiente, marca)
         if not disparo:

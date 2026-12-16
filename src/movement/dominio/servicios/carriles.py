@@ -19,7 +19,7 @@ class ControlLateral(ABC):
     def confirmar(self, accion: Accion) -> None:
         """Avisa de que la accion llego de verdad al juego."""
 
-    def reiniciar(self) -> None:
+    def reiniciar(self) -> None:  # noqa: B027
         """Vuelve al estado inicial (personaje en el carril central)."""
 
     @property

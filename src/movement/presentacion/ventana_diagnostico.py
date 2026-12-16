@@ -1,13 +1,13 @@
 """Presentador ampliado: muestra las senales crudas y cuanto falta para actuar."""
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import cv2
 
 from ..aplicacion.dto import EstadoSesion
-from ..dominio.servicios.consenso import LecturaPersona
-from ..dominio.valores import Accion, SenalMovimiento, UmbralesGesto
+from ..dominio.valores import SenalMovimiento, UmbralesGesto
 from .ventana_opencv import _COLORES_ACCION, _FUENTE, VentanaOpenCV
 
 _ANCHO_BARRA = 170

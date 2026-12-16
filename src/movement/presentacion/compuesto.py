@@ -1,7 +1,8 @@
 """Presentadores auxiliares: registro en consola y composicion de varios."""
 from __future__ import annotations
 
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from ..aplicacion.dto import EstadoSesion
 from ..aplicacion.puertos import Presentador

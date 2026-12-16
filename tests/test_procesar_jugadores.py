@@ -85,6 +85,7 @@ def test_mientras_calibra_no_arrastra_al_corredor():
     ).ejecutar(_fotograma(0, _persona(1, 500)))
     assert resultado.estados[0].presente and not resultado.estados[0].calibrado
     assert resultado.estados[0].carril is None
+    assert resultado.estados[0].referencia is None
 
 
 def test_perder_a_alguien_un_fotograma_no_borra_su_calibracion():
@@ -192,3 +193,70 @@ def test_un_fallo_al_abrir_la_camara_llega_a_la_ventana_en_vez_de_colgarla():
     seguidor._hilo.join(timeout=5)
     instantanea = seguidor.tomar()
     assert instantanea.fase == "error" and "camara" in instantanea.error
+
+
+def test_centro_calibrado_independiente_fijo_y_visible_sin_persona():
+    jugadores = _jugadores()
+    inicial = jugadores.ejecutar(_neutros(0))
+    referencias = tuple(e.referencia for e in inicial.estados)
+    assert [p.x for p in referencias] == list(CENTROS)
+    movido = jugadores.ejecutar(_fotograma(
+        1, _persona(1, 250), _persona(2, 450), _persona(3, 800)))
+    assert tuple(e.referencia for e in movido.estados) == referencias
+    perdido = jugadores.ejecutar(_fotograma(2))
+    assert tuple(e.referencia for e in perdido.estados) == referencias
+    assert not any(e.presente for e in perdido.estados)
+    jugadores.recalibrar()
+    sin_referencia = jugadores.ejecutar(_fotograma(3))
+    assert all(e.referencia is None for e in sin_referencia.estados)
+    nuevo = jugadores.ejecutar(_fotograma(4, _persona(1, 250)))
+    assert any(e.referencia and e.referencia.x == 250 for e in nuevo.estados)
+
+
+def test_instantanea_mide_antiguedad_desde_antes_del_analisis():
+    tiempos = iter((10.0, 10.8))
+    seguidor = SeguirJugadores(
+        lambda: _FuenteFija(0), lambda: _DetectorGuion([_neutros(0)]), _jugadores(),
+        reloj=lambda: next(tiempos),
+    )
+    seguidor.procesar(object(), 0, 0.0)
+    assert seguidor.tomar().inicio_analisis == 10.0
+
+
+def _procesador_lento() -> ProcesarFotograma:
+    """Con un enfriamiento lateral largo, como el de un juego de teclas."""
+    interprete = InterpreteGestos(UMBRALES)
+    return ProcesarFotograma(
+        calibrador=CalibradorPersonas(UMBRALES, muestras_arranque=1),
+        interprete=interprete,
+        selector=SelectorEstrategia(interprete, ConfiguracionConsenso(max_personas=1)),
+        estabilizador_vertical=EstabilizadorAcciones(1, 0.0, 0.0),
+        estabilizador_lateral=EstabilizadorAcciones(1, 0.5, 0.5, repetir_sostenida=True),
+        control_lateral=SeguidorCarriles(),
+        max_personas=1,
+        recuperacion_gesto=0.25,
+    )
+
+
+def test_el_corredor_va_directo_a_la_zona_sin_esperar_pasos():
+    # Antes el carril llegaba de paso en paso con su enfriamiento: cruzar de un
+    # extremo al otro tardaba y los jugadores chocaban al esquivar.
+    jugadores = ProcesarJugadores(AsignadorPlazas(1), _procesador_lento)
+    jugadores.ejecutar(_fotograma(0, _persona(1, 500)))
+    izquierda = jugadores.ejecutar(_fotograma(1, _persona(1, 500, inclinacion=-0.6)))
+    derecha = jugadores.ejecutar(_fotograma(2, _persona(1, 500, inclinacion=0.6)))
+    assert izquierda.estados[0].carril == 0
+    assert derecha.estados[0].carril == 2
+
+
+def test_saltando_y_al_incorporarse_no_cambia_de_carril():
+    jugadores = ProcesarJugadores(AsignadorPlazas(1), _procesador_lento)
+    jugadores.ejecutar(_fotograma(0, _persona(1, 500)))
+    apartado = jugadores.ejecutar(_fotograma(1, _persona(1, 500, inclinacion=0.6)))
+    assert apartado.estados[0].carril == 2
+    # Salta derecho: la lectura lateral no vale y el carril se mantiene.
+    assert jugadores.ejecutar(_fotograma(2, _persona(1, 500, y=200))).estados[0].carril == 2
+    # Al caer, durante la recuperación tampoco se mueve aunque lea el centro.
+    assert jugadores.ejecutar(_fotograma(3, _persona(1, 500))).estados[0].carril == 2
+    # Pasada la recuperación ya sigue al jugador.
+    assert jugadores.ejecutar(_fotograma(6, _persona(1, 500))).estados[0].carril == 1

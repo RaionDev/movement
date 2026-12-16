@@ -29,3 +29,6 @@ desktop.ini
 # Registros y capturas de depuracion
 *.log
 grabaciones/
+
+# Perfiles personales locales
+datos/

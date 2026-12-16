@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import isfinite
 
-from ..entidades import Pose
+from ..entidades import Pose, Punto
 from ..valores import SenalMovimiento, UmbralesGesto
 
 
@@ -42,7 +42,7 @@ class LineaBase:
         self.muestras += 1
 
     @classmethod
-    def desde(cls, pose: Pose, confianza_minima: float) -> "LineaBase":
+    def desde(cls, pose: Pose, confianza_minima: float) -> LineaBase:
         hombros = pose.centro_hombros
         return cls(
             hombros_x=hombros.x,
@@ -124,6 +124,13 @@ class CalibradorPersonas:
     def calibrado(self, id_seguimiento: int) -> bool:
         base = self._bases.get(id_seguimiento)
         return base is not None and base.muestras >= self._muestras_arranque
+
+    def referencia(self, id_seguimiento: int) -> Punto | None:
+        """Copia inmutable del centro calibrado para orientar al jugador."""
+        if not self.calibrado(id_seguimiento):
+            return None
+        base = self._bases[id_seguimiento]
+        return Punto(base.hombros_x, base.hombros_y, 1.0)
 
     def senal(self, id_seguimiento: int, pose: Pose) -> SenalMovimiento:
         """Devuelve la senal normalizada y actualiza la linea base si procede."""

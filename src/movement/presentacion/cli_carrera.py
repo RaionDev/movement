@@ -31,6 +31,28 @@ def _parsear(argumentos: list[str] | None = None) -> argparse.Namespace:
     analizador.add_argument("--config", type=Path, help="Ruta del archivo YAML de configuración")
     analizador.add_argument("--pesos", type=str, help="Pesos de YOLO-pose, p. ej. yolo11s-pose.pt")
     analizador.add_argument("--dispositivo", type=str, help="cpu, cuda o cuda:0")
+    analizador.add_argument(
+        "--2d",
+        dest="modo_2d",
+        action="store_true",
+        help="Usa la ventana clásica 2D en Tkinter en lugar del visor 3D WebGL2",
+    )
+    analizador.add_argument(
+        "--puerto",
+        type=int,
+        default=0,
+        help="Puerto HTTP local para el visor 3D (0 elige uno libre)",
+    )
+    analizador.add_argument(
+        "--sin-navegador",
+        action="store_true",
+        help="Inicia el servidor 3D sin abrir el navegador automáticamente",
+    )
+    analizador.add_argument(
+        "--rapido",
+        action="store_true",
+        help="Prioriza la baja latencia en cámara CPU (640x360 y entrada de modelo 320)",
+    )
     return analizador.parse_args(argumentos)
 
 
@@ -66,6 +88,12 @@ def main(argumentos: list[str] | None = None) -> int:
         }
         # Tres jugadores más quien pase por detrás: el detector no debe quedarse corto.
         cambios["max_personas"] = max(configuracion.modelo.max_personas, args.jugadores)
+        if args.rapido:
+            cambios["tamano_entrada"] = min(configuracion.modelo.tamano_entrada, 320)
+            configuracion = replace(
+                configuracion,
+                camara=replace(configuracion.camara, ancho=640, alto=360),
+            )
         configuracion = replace(configuracion, modelo=replace(configuracion.modelo, **cambios))
 
     construir_carrera(
@@ -73,5 +101,8 @@ def main(argumentos: list[str] | None = None) -> int:
         camara=args.camara is not None,
         configuracion=configuracion,
         ruta_video=args.video,
+        modo_2d=args.modo_2d,
+        puerto=args.puerto,
+        abrir_navegador=not args.sin_navegador,
     ).ejecutar()
     return 0

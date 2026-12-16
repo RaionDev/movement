@@ -6,10 +6,18 @@ teclado.
 
 ## Instalacion
 
+### Menú inicial (elegir modo, cámara y opciones)
+
+```bash
+python iniciar.py                     # abre el selector gráfico (detecta cámaras)
+python iniciar.py --consola           # selector interactivo en consola
+```
+
 ### Videojuego propio: Carrera Movement
 
 ```bash
-python carrera.py                     # teclado: flechas, WASD e IJKL
+python carrera.py                     # modo 3D en navegador (WebGL2): flechas, WASD e IJKL
+python carrera.py --2d                # ventana clásica 2D en Tkinter
 python carrera.py --camara            # cada persona frente a la cámara es un corredor
 python carrera.py --camara 1          # otra cámara
 python carrera.py --jugadores 2 --camara
@@ -108,7 +116,7 @@ En el menú, escribe cuántas personas participan (sin límite) y pulsa
 diferentes (hasta 18 caracteres), elige sus personajes y pulsa **Comenzar
 torneo**. Hay 18: perro, gato, ratón, persona, león, elefante, oso, búho,
 guerrero, ninja, robot, pingüino, rana, zorro, panda, conejo, dinosaurio y
-colibrí (que celebra suspendido en el aire, zumbando de un lado a otro). Cada
+Dash (que celebra suspendida en el aire, zumbando de un lado a otro). Cada
 uno es de un solo jugador: en la galería, los que ya tiene otro salen apagados
 con su nombre y no se pueden elegir hasta que los suelte. Solo si hay más
 inscritos que personajes se permite repetir. El guerrero lleva un aura de energía que crece al
@@ -119,7 +127,7 @@ carrera pasa a la siguiente ronda** hasta que queda un campeón. Las tandas se
 reparten lo más parejas posible: con siete inscritos y tres por carrera corren
 grupos de 3, 2 y 2, y los tres ganadores disputan la final. Si empatan a puntos,
 pasa quien lleve **la mejor racha** al terminar; es el mismo criterio que usa la
-insignia de líder durante la carrera, que en ese caso dice **★ 1º POR RACHA**. Todas las carreras recorren el mismo circuito.
+insignia de líder durante la carrera, que en ese caso dice **★ 1º POR RACHA**.
 
 - Antes de cada tanda aparece quién es **J1, J2 y J3** con sus teclas (o, con
   cámara, dónde ponerse). La carrera no arranca hasta pulsar **Empezar** o
@@ -133,6 +141,16 @@ insignia de líder durante la carrera, que en ese caso dice **★ 1º POR RACHA*
   de carrera, al ver el resultado y en el podio (repite la final).
 - Con **1 por carrera** no hay a quién ganar: cada uno corre solo y se clasifica
   por puntos (contrarreloj).
+
+**Cada corredor tiene su propio recorrido.** Todos se encuentran obstáculos en
+los mismos momentos y la misma cantidad de cada tipo (esquivar, saltar y
+agacharse), pero cada uno en otro orden y en otros carriles, al azar: nadie lo
+tiene más fácil y no sirve copiar al vecino.
+
+**Monedas.** Entre obstáculo y obstáculo aparecen monedas doradas en un carril
+al azar. Si estás en ese carril cuando pasa (aunque saltes o te agaches), la
+recoges: **+5 puntos**. Llegan a la vez para todos, cada uno en su carril, y el
+marcador de cada pista cuenta las monedas recogidas. No cuentan para la racha.
 
 Los obstáculos de esquivar son altos (por encima de la cintura) para que no
 parezca que se pueden saltar: solo se evitan cambiando de carril.
@@ -442,3 +460,70 @@ estan en [CLAUDE.md](CLAUDE.md).
 - Windows con Python 3.10 o superior (pydirectinput es especifico de Windows).
 - Camara web y espacio suficiente para que quepan los jugadores en cuadro.
 - El juego debe tener el foco de la ventana para recibir las teclas.
+
+
+### Jugadores guardados y récords personales
+
+En el menú de `carrera.py`, escribe un nombre nuevo o selecciónalo en la lista de
+jugadores guardados. Se recuerda su avatar (si está ocupado, elige otro), su mejor
+puntuación, su mayor racha, su máximo de monedas en una carrera y el número de
+carreras terminadas. Los nombres identifican a cada persona sin distinguir
+mayúsculas ni espacios al principio y al final: usa nombres distintos para personas distintas.
+
+Al terminar se muestra la primera marca, el récord superado o igualado, o cuántos
+puntos faltaron para alcanzarlo. Cada intento terminado cuenta, incluso si después
+se repite la tanda; repetir solo deshace el resultado del torneo. Abandonar una
+carrera a medias no registra un resultado. Teclado, cámara y vídeo tienen marcas
+separadas. Las marcas comparan puntuaciones, no garantizan recorridos idénticos
+entre torneos.
+
+Los perfiles se guardan automáticamente en `datos/jugadores.json`, relativo a la
+raíz del proyecto, independientemente de la carpeta desde la que se ejecute.
+Copia este archivo para conservarlos al trasladar el juego. No se sube a Git.
+Si no puede leerse, se avisa y no se sobrescribe; si falla el guardado, se avisa y
+las marcas permanecen en memoria hasta poder guardar otra vez.
+
+
+Con cámara, la miniatura muestra una línea del color de cada jugador y `J1:0`,
+`J2:0` o `J3:0`: es su centro de hombros al calibrar. El punto blanco muestra
+su posición horizontal actual; acercarlo a la línea ayuda a recuperar el centro.
+La marca aparece al completar la calibración, permanece si se pierde brevemente
+la detección y se vuelve a capturar al recalibrar o iniciar otra tanda.
+El panel de cada corredor indica el carril reconocido. El movimiento también
+responde a la inclinación del torso, por lo que la guía no representa un umbral
+exacto de cambio de carril. En un carril extremo, alejarse más no desplaza más
+al avatar: hay que volver hacia el centro para cambiar de carril.
+
+
+### Protección frente a tirones
+
+La carrera se detiene automáticamente si un fotograma tarda 150 ms o más, o si
+la última lectura de cámara activa tiene más de 750 ms desde que comenzó su
+análisis. Tras recuperar lecturas recientes y 350 ms de dibujo estable, continúa
+sin recuperar el tiempo perdido. El aviso indica «Recuperando fluidez» o
+«Esperando cámara»; durante esa espera se descartan gestos pendientes.
+El diagnóstico `rendimiento_carrera.log` registra la activación de la protección
+al cerrar el juego normalmente. En CPU el detector utiliza como máximo cuatro
+hilos y la mitad de los procesadores lógicos disponibles (mínimo uno), dejando
+más margen al dibujo. Esto puede reducir los FPS del detector: hay que comprobar
+la respuesta con la cámara en el equipo donde se juega.
+
+
+### Escenarios del torneo
+
+Las primeras rondas y la contrarreloj mantienen el recorrido Bosque → Campo →
+Atardecer. Las semifinales recorren Cumbres → Valle alpino → Cima dorada, con
+montañas nevadas. La final cambia a Luna → Festival → Gran final, con cielo
+nocturno, estrellas y guirnaldas. Si un torneo empieza directamente en semifinal
+o final, recibe ese escenario desde la primera tanda. Todas las tandas de una
+misma fase comparten ambiente; repetir conserva el escenario. Son cambios
+visuales: no alteran puntos, colisiones ni dificultad. Los fondos se generan
+por adelantado en el hilo auxiliar y reutilizan los sprites existentes.
+
+
+Los avatares imitan visualmente los brazos durante las carreras con cámara:
+usan hombros, codos y muñecas del detector existente, sin otro modelo. Cada brazo
+se mueve por separado y con suavizado. Si la lectura pierde confianza, vuelve
+hacia la animación habitual; una imagen atrasada deja de aportar posturas.
+El saludo inicial y las celebraciones conservan sus animaciones. Este efecto
+no modifica las decisiones de salto, agacharse o cambio de carril.

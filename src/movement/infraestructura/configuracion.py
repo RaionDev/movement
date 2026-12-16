@@ -1,9 +1,10 @@
 """Carga de la configuracion desde YAML con valores por defecto seguros."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any, Mapping, TypeVar
+from typing import Any, TypeVar
 
 import yaml
 
@@ -20,9 +21,27 @@ from ..dominio.valores import ConfiguracionConsenso, ConfiguracionGestosEspecial
 
 T = TypeVar("T")
 
+_CLAVES_RAIZ = frozenset({
+    "camara",
+    "modelo",
+    "teclado",
+    "umbrales",
+    "consenso",
+    "estabilidad",
+    "calibracion",
+    "gestos_especiales",
+    "modo_lateral",
+    "mostrar_ventana",
+    "ventana_siempre_encima",
+})
+
 
 def _construir(tipo: type[T], datos: Mapping[str, Any] | None) -> T:
-    """Crea una dataclass ignorando claves desconocidas del archivo."""
+    """Crea una dataclass rechazando claves desconocidas del archivo."""
+    if datos is None:
+        return tipo()  # type: ignore[call-arg]
+    if not isinstance(datos, Mapping):
+        raise ValueError(f"La seccion de {tipo.__name__} debe ser un diccionario")
     if not datos:
         return tipo()  # type: ignore[call-arg]
     if not is_dataclass(tipo):
@@ -43,11 +62,21 @@ class ConfiguracionYaml(RepositorioConfiguracion):
         self._ruta = Path(ruta) if ruta else None
 
     def cargar(self) -> ConfiguracionApp:
-        datos: dict[str, Any] = {}
+        datos: Mapping[str, Any] = {}
         if self._ruta is not None:
             if not self._ruta.exists():
                 raise FileNotFoundError(f"No existe el archivo de configuracion: {self._ruta}")
-            datos = yaml.safe_load(self._ruta.read_text(encoding="utf-8")) or {}
+            leido = yaml.safe_load(self._ruta.read_text(encoding="utf-8"))
+            if leido is not None:
+                if not isinstance(leido, Mapping):
+                    raise ValueError("El archivo de configuracion debe ser un diccionario YAML")
+                desconocidas = set(leido) - _CLAVES_RAIZ
+                if desconocidas:
+                    raise ValueError(
+                        "Claves no reconocidas en la configuracion: "
+                        + ", ".join(sorted(desconocidas))
+                    )
+                datos = leido
 
         return ConfiguracionApp(
             camara=_construir(ConfiguracionCamara, datos.get("camara")),

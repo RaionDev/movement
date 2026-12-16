@@ -1,7 +1,7 @@
 """Pruebas del bucle de sesion con dobles de camara, detector y teclado."""
 from __future__ import annotations
 
-from typing import Iterator
+from collections.abc import Iterator
 
 from conftest import construir_pose, construir_pose_brazos
 
@@ -139,7 +139,9 @@ def test_sin_margen_de_recalibracion_se_sigue_teclando() -> None:
     assert Accion.DERECHA in teclado.historial
 
 
-def _ejecutar_brazos(monkeypatch, secuencia, activo=True, retraso=0):
+def _ejecutar_brazos(
+    monkeypatch, secuencia, activo=True, retraso=0, retraso_recalibracion=0.0
+):
     from movement.aplicacion.casos_uso import controlar_juego
 
     reloj = iter([0] + [t for t, _, _ in secuencia for _ in range(2)])
@@ -158,6 +160,7 @@ def _ejecutar_brazos(monkeypatch, secuencia, activo=True, retraso=0):
     caso = ControlarJuego(
         _FuenteFalsa(len(secuencia)), DetectorBrazos(), procesador, teclado,
         teclado_activo=activo, retraso_activacion=retraso,
+        retraso_recalibracion=retraso_recalibracion,
         gestos_especiales=GestosEspeciales(ConfiguracionGestosEspeciales()),
     )
     caso.ejecutar()
@@ -180,3 +183,10 @@ def test_espacio_respeta_teclado_desactivado_y_cuenta_atras(monkeypatch):
     secuencia = [(t, "espacio", 500) for t in (0, 0.3, 0.6)]
     assert _ejecutar_brazos(monkeypatch, secuencia, activo=False) == []
     assert _ejecutar_brazos(monkeypatch, secuencia, retraso=5) == []
+
+
+def test_recalibracion_corporal_no_anade_retraso_de_f9(monkeypatch):
+    secuencia = [(t, "recalibrar", 500) for t in (0, 0.6, 1.3, 1.5)]
+    secuencia += [(t, "reposo", 500) for t in (1.7, 2.3, 2.8, 3)]
+    secuencia += [(3.2, "reposo", 570)]
+    assert _ejecutar_brazos(monkeypatch, secuencia, retraso_recalibracion=5.0) == [Accion.DERECHA]
